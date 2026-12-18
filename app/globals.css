@@ -148,10 +148,10 @@ a {
 .table-modern thead th {
   background: color-mix(in srgb, var(--primary) 4%, transparent);
   color: var(--muted-foreground);
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.03em;
   padding: 0.75rem 1rem;
   border-bottom: 1px solid color-mix(in srgb, var(--primary) 10%, transparent);
   position: sticky;
@@ -254,4 +254,44 @@ a {
 
 .animate-overlay {
   animation: overlayIn 0.2s ease-out;
+}
+
+/* Foco visible: siempre se ve dónde estás, con cian de marca. */
+:where(button, a, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 3px solid var(--primary-light);
+  outline-offset: 2px;
+  border-color: var(--primary) !important;
+}
+
+/* Modo texto grande: escala toda la interfaz sin cambiar la identidad visual. */
+html.large-text {
+  font-size: 18px;
+  --muted-foreground: #1f2a29;
+  --border: #7d8d8c;
+}
+
+html.large-text :is(button, input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea) {
+  min-height: 48px;
+  font-size: 1rem;
+}
+
+html.large-text .table-modern thead th {
+  font-size: 0.8125rem;
+}
+
+html.large-text .table-modern tbody td {
+  padding: 1rem;
+}
+
+html.large-text .text-\[10px\],
+html.large-text .text-\[11px\] {
+  font-size: 0.8125rem;
+}
+
+html.large-text .animate-fade-in {
+  letter-spacing: 0.01em;
+}
+
+html.large-text.dark {
+  --muted-foreground: #e0e8e7;
 }

@@ -2,6 +2,7 @@
 
 import { useState, useCallback, createContext, useContext } from "react";
 import { CheckCircle2, AlertTriangle, X, Info } from "lucide-react";
+import { friendlyError } from "@/lib/friendly-error";
 import { cn } from "@/lib/utils";
 
 type ToastType = "success" | "error" | "info";
@@ -33,10 +34,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   const toast = useCallback((message: string, type: ToastType = "info", action?: ToastAction) => {
     const id = ++toastId;
-    setToasts((prev) => [...prev, { id, message, type, action }]);
+    // Nunca mostramos un error técnico tal cual: siempre pasa por el traductor.
+    const safeMessage = type === "error" ? friendlyError(message, message) : message;
+    setToasts((prev) => [...prev, { id, message: safeMessage, type, action }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 6000);
+    }, type === "error" ? 9000 : 6000);
   }, []);
 
   const dismiss = useCallback((id: number) => {
