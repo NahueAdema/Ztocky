@@ -1,91 +1,140 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Badge } from "@/components/ui/badge";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  FileUp,
+  Loader2,
+  Plus,
+  Search,
+  Sparkles,
+  Undo2,
+} from "lucide-react";
+
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
+import { Card, CardContent } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Field, Select, Textarea } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Pagination, ITEMS_PER_PAGE } from "@/components/ui/pagination";
-import { Boxes, Download, FileUp, Plus, Search, Trash2, Pencil, Loader2, CheckCircle2, AlertTriangle, FileSpreadsheet, FileText } from "lucide-react";
-import { DropdownMenu, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { Modal } from "@/components/ui/modal";
+import { Pagination } from "@/components/ui/pagination";
 import { useToast } from "@/components/ui/toast";
-import { TableSkeleton } from "@/components/ui/skeleton";
+import { TutorialTip } from "@/components/ui/tutorial";
+import { ProductCard, getStockStatus, type StockProduct } from "@/components/stock/product-card";
+import { QuickProductModal, type QuickProductInput } from "@/components/stock/quick-product-modal";
+import { friendlyError } from "@/lib/friendly-error";
 import { moneyFormatter } from "@/lib/format";
 
-type Product = {
-  id: string;
-  name: string;
-  sku: string;
-  description: string | null;
-  currentStock: number;
-  minStock: number;
-  costPrice: number;
-  sellingPrice: number;
-  category: string | null;
-  isActive: boolean;
-  suppliers: ProductSupplier[];
-};
+// 9 = 3 filas de 3 en desktop. Con 10 quedaba una tarjeta sola abajo.
+const STOCK_ITEMS_PER_PAGE = 9;
 
-type SupplierOption = { id: string; name: string };
 type ProductSupplier = { supplierId: string; supplierName: string; unitPrice: number; minOrderQty: number };
+type Product = StockProduct & { suppliers: ProductSupplier[] };
+type SupplierOption = { id: string; name: string };
+type ImportRecord = Record<string, string>;
+type ImportResult = { created: number; total: number; errors?: string[] };
 
 type ProductForm = {
   name: string;
-  sku: string;
-  description: string;
   currentStock: string;
   minStock: string;
   costPrice: string;
   sellingPrice: string;
   category: string;
   isActive: boolean;
-  supplierId: string;
-  catalogUnitPrice: string;
-  catalogMinQty: string;
 };
 
 const emptyForm: ProductForm = {
   name: "",
-  sku: "",
-  description: "",
   currentStock: "0",
   minStock: "10",
   costPrice: "0",
   sellingPrice: "0",
   category: "",
   isActive: true,
-  supplierId: "",
-  catalogUnitPrice: "",
-  catalogMinQty: "1",
 };
+
+const normalize = (value: string) =>
+  value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+const recordValue = (record: ImportRecord, ...keys: string[]) => {
+  for (const key of keys) {
+    const found = record[key];
+    if (found !== undefined && String(found).trim() !== "") return String(found).trim();
+  }
+  return "";
+};
+
+/** CSV con comillas, comas dentro y saltos de línea. */
+function parseCsv(text: string): ImportRecord[] {
+  const clean = text.replace(/^\uFEFF/, "");
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+
+  for (let i = 0; i < clean.length; i++) {
+    const char = clean[i];
+    if (char === '"') {
+      if (quoted && clean[i + 1] === '"') { cell += '"'; i++; }
+      else quoted = !quoted;
+    } else if (char === "," && !quoted) {
+      row.push(cell.trim()); cell = "";
+    } else if ((char === "\n" || char === "\r") && !quoted) {
+      if (char === "\r" && clean[i + 1] === "\n") i++;
+      row.push(cell.trim()); cell = "";
+      if (row.some(Boolean)) rows.push(row);
+      row = [];
+    } else {
+      cell += char;
+    }
+  }
+  row.push(cell.trim());
+  if (row.some(Boolean)) rows.push(row);
+  if (rows.length < 2) return [];
+
+  const header = rows[0].map(normalize);
+  return rows.slice(1).map((values) => {
+    const record: ImportRecord = {};
+    header.forEach((key, index) => { record[key] = values[index] ?? ""; });
+    return record;
+  });
+}
+
+const TEMPLATE = "nombre,stock,precio\nCafé Brasil 1 kg,100,11800\nLeche entera 1 L,60,1500";
 
 export default function ProductsPage() {
   const { toast } = useToast();
   const [products, setProducts] = useState<Product[]>([]);
   const [suppliers, setSuppliers] = useState<SupplierOption[]>([]);
-  const [productSuppliers, setProductSuppliers] = useState<Map<string, ProductSupplier[]>>(new Map());
   const [loading, setLoading] = useState(true);
-  const [showModal, setShowModal] = useState(false);
+  const [showQuickModal, setShowQuickModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [form, setForm] = useState<ProductForm>(emptyForm);
-  const [linkToSupplier, setLinkToSupplier] = useState(false);
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [importText, setImportText] = useState("");
-  const [importResult, setImportResult] = useState<{ created: number; total: number; errors?: string[] } | null>(null);
-  const [importStatus, setImportStatus] = useState<"idle" | "importing" | "done">("idle");
-  const [importProgress, setImportProgress] = useState(0);
+  const [productToDelete, setProductToDelete] = useState<Product | null>(null);
+  const [adjusting, setAdjusting] = useState<Record<string, boolean>>({});
+  const [lastCreated, setLastCreated] = useState<{ id: string; name: string } | null>(null);
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
+  const [stockFilter, setStockFilter] = useState<"all" | "attention" | "out" | "ok" | "still">("all");
   const [filterCategory, setFilterCategory] = useState("all");
-  const [filterStock, setFilterStock] = useState("all");
-  const [filterMargin, setFilterMargin] = useState("all");
+  const [page, setPage] = useState(1);
   const [totalServer, setTotalServer] = useState(0);
-  const loadedCountRef = useRef(0);
-  const loadingPageRef = useRef(false);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout>>(null);
+
+  // Importación
+  const [importText, setImportText] = useState("");
+  const [importRecords, setImportRecords] = useState<ImportRecord[]>([]);
+  const [importStep, setImportStep] = useState<"idle" | "preview" | "importing" | "done">("idle");
+  const [importProgress, setImportProgress] = useState(0);
+  const [importResult, setImportResult] = useState<ImportResult | null>(null);
 
   const fetchData = useCallback(async (searchTerm?: string) => {
     setLoading(true);
@@ -98,170 +147,279 @@ export default function ProductsPage() {
       ]);
       if (prodRes.ok) {
         const data = await prodRes.json();
-        const newProducts = data.products ?? [];
-        setProducts(newProducts);
-        loadedCountRef.current = newProducts.length;
+        setProducts(data.products ?? []);
         setTotalServer(data.total ?? 0);
-        const map = new Map<string, ProductSupplier[]>();
-        for (const p of newProducts) {
-          if (p.suppliers && p.suppliers.length > 0) {
-            map.set(p.id, p.suppliers);
-          }
-        }
-        setProductSuppliers(map);
+      } else {
+        const data = await prodRes.json().catch(() => ({}));
+        toast(friendlyError(data.error, "No se pudo cargar tu stock."), "error");
       }
-      if (supRes?.ok) setSuppliers((await supRes.json()).suppliers);
-    } catch {}
-    finally { setLoading(false); }
-  }, []);
+      if (supRes?.ok) setSuppliers((await supRes.json()).suppliers ?? []);
+    } catch {
+      toast(friendlyError("error de conexión"), "error");
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
-  // Búsqueda server-side con debounce
   useEffect(() => {
     if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
     searchTimerRef.current = setTimeout(() => {
       setPage(1);
-      loadedCountRef.current = 0;
       fetchData(search);
     }, 300);
     return () => { if (searchTimerRef.current) clearTimeout(searchTimerRef.current); };
   }, [search, fetchData]);
 
-  const openCreate = () => { setEditingProduct(null); setForm(emptyForm); setLinkToSupplier(false); setError(null); setShowModal(true); };
-  const openEdit = (p: Product) => {
-    setEditingProduct(p);
-    setForm({
-      name: p.name, sku: p.sku, description: p.description ?? "",
-      currentStock: String(p.currentStock), minStock: String(p.minStock),
-      costPrice: String(p.costPrice), sellingPrice: String(p.sellingPrice),
-      category: p.category ?? "", isActive: p.isActive,
-      supplierId: "", catalogUnitPrice: "", catalogMinQty: "1",
-    });
-    setLinkToSupplier(false); setError(null); setShowModal(true);
-  };
+  const filtered = products.filter((product) => {
+    const status = getStockStatus(product);
+    const matchesCategory = filterCategory === "all" || (product.category ?? "Sin categoría") === filterCategory;
+    const matchesStock =
+      stockFilter === "all" ||
+      (stockFilter === "attention" && (status === "out" || status === "critical" || status === "low")) ||
+      (stockFilter === "out" && status === "out") ||
+      (stockFilter === "ok" && status === "ok") ||
+      (stockFilter === "still" && (product.burnRate ?? 0) === 0);
+    return matchesCategory && matchesStock;
+  });
+  const categories = [...new Set(products.map((p) => p.category ?? "Sin categoría"))].sort((a, b) => a.localeCompare(b, "es"));
+  const attentionCount = products.filter((p) => ["out", "critical", "low"].includes(getStockStatus(p))).length;
+  const outCount = products.filter((p) => p.currentStock <= 0).length;
+  const hasFilters = stockFilter !== "all" || filterCategory !== "all";
+  const totalPages = Math.max(1, Math.ceil((hasFilters || search ? filtered.length : totalServer) / STOCK_ITEMS_PER_PAGE));
+  const visibleProducts = filtered.slice((page - 1) * STOCK_ITEMS_PER_PAGE, page * STOCK_ITEMS_PER_PAGE);
 
-  const handleSave = async () => {
-    setSaving(true); setError(null);
+  const adjustStock = async (product: Product, delta: number) => {
+    const previous = product.currentStock;
+    const next = Math.max(0, previous + delta);
+    if (next === previous) return;
+    setAdjusting((prev) => ({ ...prev, [product.id]: true }));
+    setProducts((prev) => prev.map((p) => (p.id === product.id ? { ...p, currentStock: next } : p)));
     try {
-      const payload: Record<string, unknown> = {
-        name: form.name, sku: form.sku, description: form.description,
-        currentStock: Number(form.currentStock), minStock: Number(form.minStock),
-        costPrice: Number(form.costPrice), sellingPrice: Number(form.sellingPrice),
-        category: form.category, isActive: form.isActive,
-      };
-      if (!editingProduct && linkToSupplier && form.supplierId && form.catalogUnitPrice) {
-        payload.supplierId = form.supplierId;
-        payload.catalogUnitPrice = Number(form.catalogUnitPrice);
-        payload.catalogMinQty = Number(form.catalogMinQty) || 1;
-      }
-      const url = editingProduct ? `/api/dashboard/products/${editingProduct.id}` : "/api/dashboard/products";
-      const res = await fetch(url, {
-        method: editingProduct ? "PATCH" : "POST",
+      const res = await fetch(`/api/dashboard/products/${product.id}`, {
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ currentStock: next }),
       });
-      const data = await res.json();
-      if (!res.ok) { setError(data.error ?? "Error al guardar"); toast(data.error ?? "Error al guardar", "error"); return; }
-      setShowModal(false); fetchData();
-      toast(editingProduct ? "Producto actualizado" : "Producto creado", "success");
-    } catch { setError("Error de conexión"); toast("Error de conexión", "error"); }
-    finally { setSaving(false); }
-  };
-
-  const handleDelete = async (id: string) => {
-    if (!confirm("Eliminar este producto?")) return;
-    const product = products.find((p) => p.id === id);
-    try {
-      const res = await fetch(`/api/dashboard/products/${id}`, { method: "DELETE" });
-      if (res.ok) {
-        fetchData();
-        toast("Producto eliminado", "success", product
-          ? { label: "Deshacer", onClick: () => restoreProduct(product) }
-          : undefined);
-      } else {
-        toast("No se pudo eliminar el producto", "error");
-      }
-    } catch {
-      toast("Error de conexión", "error");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(friendlyError(data.error, "No se pudo actualizar el stock."));
+      toast(`Listo, ahora hay ${next} unidades de ${product.name}.`, "success", {
+        label: "Deshacer",
+        onClick: () => {
+          setProducts((prev) => prev.map((p) => (p.id === product.id ? { ...p, currentStock: previous } : p)));
+          void fetch(`/api/dashboard/products/${product.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ currentStock: previous }),
+          }).then(() => fetchData(search));
+        },
+      });
+    } catch (error) {
+      setProducts((prev) => prev.map((p) => (p.id === product.id ? { ...p, currentStock: previous } : p)));
+      toast(friendlyError(error, "No se pudo actualizar el stock."), "error");
+    } finally {
+      setAdjusting((prev) => ({ ...prev, [product.id]: false }));
     }
   };
 
-  const restoreProduct = async (product: Product) => {
+  const handleQuickSubmit = async (input: QuickProductInput) => {
+    const payload: Record<string, unknown> = {
+      name: input.name,
+      imageUrl: input.imageUrl,
+      currentStock: input.currentStock,
+      minStock: input.minStock,
+      costPrice: input.costPrice,
+      sellingPrice: input.sellingPrice,
+      category: input.category,
+      isActive: true,
+    };
+    if (input.barcode) payload.sku = input.barcode;
+    if (input.supplierId && input.catalogUnitPrice) {
+      payload.supplierId = input.supplierId;
+      payload.catalogUnitPrice = Number(input.catalogUnitPrice);
+      payload.catalogMinQty = Number(input.catalogMinQty) || 1;
+    }
+    const res = await fetch("/api/dashboard/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(friendlyError(data.error, "No se pudo agregar el producto."));
+    setShowQuickModal(false);
+    setLastCreated({ id: data.id, name: input.name });
+    setSearch("");
+    setStockFilter("all");
+    setFilterCategory("all");
+    setPage(1);
+    await fetchData();
+    toast("Listo, ya lo agregué a tu stock.", "success");
+  };
+
+  const undoCreate = async () => {
+    if (!lastCreated) return;
+    const created = lastCreated;
+    setLastCreated(null);
     try {
-      const res = await fetch("/api/dashboard/products", {
-        method: "POST",
+      await fetch(`/api/dashboard/products/${created.id}`, { method: "DELETE" });
+      toast("Sacé ese producto de tu stock.", "success");
+      fetchData(search);
+    } catch {
+      toast(friendlyError("error de conexión"), "error");
+    }
+  };
+
+  const viewCreated = () => {
+    setSearch("");
+    setStockFilter("all");
+    setTimeout(() => {
+      document.getElementById(`producto-${lastCreated?.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 150);
+  };
+
+  const openEdit = (product: Product) => {
+    setEditingProduct(product);
+    setForm({
+      name: product.name,
+      currentStock: String(product.currentStock),
+      minStock: String(product.minStock),
+      costPrice: String(product.costPrice),
+      sellingPrice: String(product.sellingPrice),
+      category: product.category ?? "",
+      isActive: product.isActive,
+    });
+    setFormErrors({});
+  };
+
+  const saveEdit = async () => {
+    const errors: Record<string, string> = {};
+    if (!form.name.trim()) errors.name = "Escribí el nombre del producto.";
+    if (!Number.isFinite(Number(form.currentStock)) || Number(form.currentStock) < 0) errors.currentStock = "Poné cuántas unidades hay (0 o más).";
+    if (!Number.isFinite(Number(form.sellingPrice)) || Number(form.sellingPrice) < 0) errors.sellingPrice = "Poné un precio de venta (0 o más).";
+    setFormErrors(errors);
+    if (Object.keys(errors).length > 0 || !editingProduct) return;
+
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/dashboard/products/${editingProduct.id}`, {
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: product.name,
-          sku: product.sku,
-          description: product.description ?? "",
-          currentStock: product.currentStock,
-          minStock: product.minStock,
-          costPrice: product.costPrice,
-          sellingPrice: product.sellingPrice,
-          category: product.category ?? "",
-          isActive: product.isActive,
+          ...form,
+          name: form.name.trim(),
+          currentStock: Number(form.currentStock),
+          minStock: Number(form.minStock),
+          costPrice: Number(form.costPrice),
+          sellingPrice: Number(form.sellingPrice),
         }),
       });
-      if (res.ok) {
-        toast("Producto restaurado", "success");
-        fetchData();
-      } else {
-        const data = await res.json().catch(() => ({}));
-        toast(data.error ?? "No se pudo restaurar el producto", "error");
-      }
-    } catch {
-      toast("Error de conexión", "error");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(friendlyError(data.error, "No se pudo guardar el producto."));
+      setEditingProduct(null);
+      toast("Listo, guardé los cambios.", "success");
+      fetchData(search);
+    } catch (error) {
+      const message = friendlyError(error, "No se pudo guardar el producto.");
+      setFormErrors({ general: message });
+      toast(message, "error");
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleExport = async (format: "csv" | "excel") => {
-    // Fetch all products for export
-    const res = await fetch(`/api/dashboard/products?limit=500&offset=0${search ? `&search=${encodeURIComponent(search)}` : ""}`);
-    const data = res.ok ? await res.json() : { products: [] };
-    const allProducts = data.products ?? [];
-    const headers = ["Nombre", "SKU", "Categoria", "Stock", "Stock Minimo", "Costo", "Venta", "Activo"];
-    const rows = allProducts.map((p: Product) => [p.name, p.sku, p.category ?? "", p.currentStock, p.minStock, p.costPrice, p.sellingPrice, p.isActive ? "Si" : "No"]);
-
-    if (format === "excel") {
-      const XLSX = await import("xlsx");
-      const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Productos");
-      XLSX.writeFile(wb, `productos_${new Date().toISOString().slice(0, 10)}.xlsx`);
-      return;
+  const deleteProduct = async (product: Product) => {
+    try {
+      const res = await fetch(`/api/dashboard/products/${product.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(friendlyError(data.error, "No se pudo borrar el producto."));
+      }
+      toast("Producto borrado", "success", {
+        label: "Deshacer",
+        onClick: async () => {
+          await fetch("/api/dashboard/products", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              name: product.name,
+              sku: product.sku,
+              description: product.description ?? "",
+              imageUrl: product.imageUrl ?? null,
+              currentStock: product.currentStock,
+              minStock: product.minStock,
+              costPrice: product.costPrice,
+              sellingPrice: product.sellingPrice,
+              category: product.category ?? "",
+              isActive: product.isActive,
+            }),
+          });
+          fetchData(search);
+        },
+      });
+      fetchData(search);
+    } catch (error) {
+      toast(friendlyError(error, "No se pudo borrar el producto."), "error");
     }
+  };
 
-    const csv = [headers.join(","), ...rows.map((r: (string | number | boolean)[]) => r.map((v: string | number | boolean) => `"${v}"`).join(","))].join("\n");
-    const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
+  const downloadTemplate = () => {
+    const blob = new Blob(["\uFEFF" + TEMPLATE], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement("a"); a.href = url; a.download = `productos_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "plantilla-productos.csv";
+    link.click();
     URL.revokeObjectURL(url);
   };
 
-  const handleImport = async () => {
-    setImportResult(null);
-    const lines = importText.trim().split("\n").filter(Boolean);
-    if (lines.length < 2) { setImportResult({ created: 0, total: 0, errors: ["Formato invalido."] }); return; }
-    const header = lines[0].split(",").map((h) => h.trim().toLowerCase().replace(/"/g, ""));
-    const records = lines.slice(1).map((line) => {
-      const values = line.split(",").map((v) => v.trim().replace(/"/g, ""));
-      const record: Record<string, string> = {};
-      header.forEach((h, i) => { record[h] = values[i] ?? ""; });
-      return record;
-    });
-
-    setImportStatus("importing");
-    setImportProgress(0);
-    let totalCreated = 0;
-    let allErrors: string[] = [];
-    const batchSize = 50;
-
-    const batches: Record<string, string>[][] = [];
-    for (let i = 0; i < records.length; i += batchSize) {
-      batches.push(records.slice(i, i + batchSize));
+  const prepareImport = (records: ImportRecord[]) => {
+    const clean = records.filter((record) => Object.values(record).some((value) => String(value).trim() !== ""));
+    if (clean.length === 0) {
+      setImportResult({ created: 0, total: 0, errors: ["No encontré productos en el archivo. Revisá que tenga una fila por producto."] });
+      setImportStep("done");
+      return;
     }
+    setImportRecords(clean);
+    setImportResult(null);
+    setImportStep("preview");
+  };
+
+  const importFromFile = async (event: React.ChangeEvent<HTMLInputElement>, excel: boolean) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      if (excel) {
+        const XLSX = await import("xlsx");
+        const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "" });
+        const records = rows.map((row) => {
+          const record: ImportRecord = {};
+          Object.entries(row).forEach(([key, value]) => { record[normalize(key)] = String(value ?? "").trim(); });
+          return record;
+        });
+        prepareImport(records);
+      } else {
+        const text = await file.text();
+        setImportText(text);
+        prepareImport(parseCsv(text));
+      }
+    } catch {
+      setImportResult({ created: 0, total: 0, errors: ["No pude leer el archivo. Probá guardarlo como CSV o Excel."] });
+      setImportStep("done");
+    }
+    event.target.value = "";
+  };
+
+  const runImport = async () => {
+    setImportStep("importing");
+    setImportProgress(0);
+    let created = 0;
+    const errors: string[] = [];
+    const batchSize = 50;
+    const batches: ImportRecord[][] = [];
+    for (let i = 0; i < importRecords.length; i += batchSize) batches.push(importRecords.slice(i, i + batchSize));
 
     for (let i = 0; i < batches.length; i++) {
       try {
@@ -270,498 +428,424 @@ export default function ProductsPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ type: "products", records: batches[i] }),
         });
-        const data = await res.json();
-        totalCreated += data.created ?? 0;
-        if (data.errors) allErrors = allErrors.concat(data.errors);
-      } catch {
-        allErrors.push(`Error en lote ${i + 1}`);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(friendlyError(data.error, "No se pudo importar este grupo."));
+        created += data.created ?? 0;
+        if (Array.isArray(data.errors)) errors.push(...data.errors);
+      } catch (error) {
+        errors.push(friendlyError(error, "No se pudo importar este grupo."));
       }
       setImportProgress(Math.round(((i + 1) / batches.length) * 100));
     }
-
-    setImportStatus("done");
-    setImportResult({ created: totalCreated, total: records.length, errors: allErrors.length > 0 ? allErrors : undefined });
-    if (totalCreated > 0) fetchData();
-  };
-
-  const handleImportCsvFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setImportResult(null);
-    try {
-      const text = await file.text();
-      setImportText(text);
-      setShowImportModal(true);
-      await handleImport();
-    } catch {
-      setImportResult({ created: 0, total: 0, errors: ["Error al leer el archivo CSV."] });
-      setImportStatus("done");
+    setImportResult({ created, total: importRecords.length, errors: errors.length ? errors : undefined });
+    setImportStep("done");
+    if (created > 0) {
+      setSearch("");
+      fetchData();
+      toast(`Se agregaron ${created} productos.`, "success");
     }
-    e.target.value = "";
   };
 
-  const handleImportExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setImportResult(null);
-    setImportStatus("importing");
-    setImportProgress(0);
-    try {
+  const exportProducts = async (format: "csv" | "excel") => {
+    const res = await fetch(`/api/dashboard/products?limit=500`);
+    const data = res.ok ? await res.json() : { products: [] };
+    const headers = ["Nombre", "Stock", "Precio", "Categoría", "Mínimo", "Costo"];
+    const rows = (data.products as Product[]).map((p) => [
+      p.name, p.currentStock, p.sellingPrice, p.category ?? "", p.minStock, p.costPrice,
+    ]);
+    if (format === "excel") {
       const XLSX = await import("xlsx");
-      const data = await file.arrayBuffer();
-      const workbook = XLSX.read(data, { type: "array" });
-      const sheet = workbook.Sheets[workbook.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json<Record<string, string>>(sheet, { defval: "" });
-      if (rows.length === 0) {
-        setImportResult({ created: 0, total: 0, errors: ["El archivo esta vacio."] });
-        setImportStatus("done");
-        return;
-      }
-      const records = rows.map((row) => {
-        const record: Record<string, string> = {};
-        Object.keys(row).forEach((key) => {
-          record[key.toLowerCase().trim()] = String(row[key] ?? "").trim();
-        });
-        return record;
-      });
-
-      let totalCreated = 0;
-      let allErrors: string[] = [];
-      const batchSize = 50;
-      const batches: Record<string, string>[][] = [];
-      for (let i = 0; i < records.length; i += batchSize) {
-        batches.push(records.slice(i, i + batchSize));
-      }
-      for (let i = 0; i < batches.length; i++) {
-        try {
-          const res = await fetch("/api/dashboard/import", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ type: "products", records: batches[i] }),
-          });
-          const result = await res.json();
-          totalCreated += result.created ?? 0;
-          if (result.errors) allErrors = allErrors.concat(result.errors);
-        } catch {
-          allErrors.push(`Error en lote ${i + 1}`);
-        }
-        setImportProgress(Math.round(((i + 1) / batches.length) * 100));
-      }
-      setImportStatus("done");
-      setImportResult({ created: totalCreated, total: records.length, errors: allErrors.length > 0 ? allErrors : undefined });
-      if (totalCreated > 0) fetchData();
-    } catch {
-      setImportResult({ created: 0, total: 0, errors: ["Error al leer el archivo Excel."] });
-      setImportStatus("done");
+      const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Mi stock");
+      XLSX.writeFile(wb, `mi-stock_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      return;
     }
-    e.target.value = "";
-  };
-
-  const filtered = products.filter((p) => {
-    const matchesCategory = filterCategory === "all" || (p.category ?? "Sin categoría") === filterCategory;
-    const matchesStock = filterStock === "all" ||
-      (filterStock === "low" && p.currentStock <= p.minStock) ||
-      (filterStock === "ok" && p.currentStock > p.minStock);
-    const margin = p.sellingPrice > 0 ? Math.round(((p.sellingPrice - p.costPrice) / p.sellingPrice) * 100) : 0;
-    const matchesMargin = filterMargin === "all" ||
-      (filterMargin === "low" && margin < 25) ||
-      (filterMargin === "medium" && margin >= 25 && margin < 40) ||
-      (filterMargin === "high" && margin >= 40);
-    return matchesCategory && matchesStock && matchesMargin;
-  });
-  const lowStockCount = products.filter((p) => p.currentStock <= p.minStock).length;
-  const categories = [...new Set(products.map((p) => p.category ?? "Sin categoría"))].sort();
-
-  const hasFilters = filterCategory !== "all" || filterStock !== "all" || filterMargin !== "all";
-  const totalPages = Math.ceil((hasFilters ? filtered.length : totalServer) / ITEMS_PER_PAGE);
-  const paginatedProducts = filtered.slice((page - 1) * ITEMS_PER_PAGE, page * ITEMS_PER_PAGE);
-
-  // Cuando el usuario cambia de página, cargar más productos si es necesario
-  const handlePageChange = async (newPage: number) => {
-    setPage(newPage);
-    const neededIndex = newPage * ITEMS_PER_PAGE;
-    if (neededIndex > loadedCountRef.current && loadedCountRef.current < totalServer && !loadingPageRef.current) {
-      loadingPageRef.current = true;
-      try {
-        await fetchData(search);
-      } finally {
-        loadingPageRef.current = false;
-      }
-    }
-  };
-
-  const handleSearchChange = (value: string) => {
-    setSearch(value);
+    const csv = [headers.join(","), ...rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))].join("\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `mi-stock_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
     <div className="space-y-6 animate-fade-in">
-      {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-            <h1 className="page-title text-2xl sm:text-3xl font-bold tracking-tight">Productos</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Inventario base para stock, margen y rotacion.</p>
+          <h1 className="page-title text-3xl font-extrabold tracking-tight sm:text-4xl">Mi stock</h1>
+          <p className="mt-1 text-base text-muted-foreground">
+            Todo lo que tenés para vender, en un solo lugar.
+          </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <DropdownMenu
-            trigger={
-              <Button variant="secondary">
-                <Download className="h-4 w-4" />
-                Exportar
-              </Button>
-            }
-          >
-            <DropdownMenuItem
-              icon={<FileText className="h-4 w-4" />}
-              onClick={() => handleExport("csv")}
-            >
-              CSV
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              icon={<FileSpreadsheet className="h-4 w-4" />}
-              onClick={() => handleExport("excel")}
-            >
-              Excel (.xlsx)
-            </DropdownMenuItem>
-          </DropdownMenu>
-          <DropdownMenu
-            trigger={
-              <Button variant="secondary">
-                <FileUp className="h-4 w-4" />
-                Importar
-              </Button>
-            }
-          >
-            <DropdownMenuItem
-              icon={<FileText className="h-4 w-4" />}
-              onClick={() => { setImportText(""); setImportResult(null); setShowImportModal(true); }}
-            >
-              CSV (pegar)
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              icon={<FileText className="h-4 w-4" />}
-              onClick={() => document.getElementById("import-products-csv")?.click()}
-            >
-              Archivo CSV (.csv)
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              icon={<FileSpreadsheet className="h-4 w-4" />}
-              onClick={() => document.getElementById("import-products-excel")?.click()}
-            >
-              Excel (.xlsx)
-            </DropdownMenuItem>
-          </DropdownMenu>
-          <input
-            id="import-products-csv"
-            type="file"
-            accept=".csv"
-            className="hidden"
-            onChange={handleImportCsvFile}
-          />
-          <input
-            id="import-products-excel"
-            type="file"
-            accept=".xlsx,.xls"
-            className="hidden"
-            onChange={handleImportExcel}
-          />
-          <Button onClick={openCreate}><Plus className="h-4 w-4" />Nuevo</Button>
-        </div>
-      </div>
+        <Button
+          className="h-12 px-6 text-base"
+          onClick={() => setShowQuickModal(true)}
+        >
+          <Plus className="h-5 w-5" /> Agregar producto
+        </Button>
+      </header>
 
-      {/* Alerta stock bajo */}
-      {lowStockCount > 0 && (
-        <div className="rounded-xl border border-danger/20 bg-danger-light/50 p-4 flex items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-danger text-white">
-            <Boxes className="h-4 w-4" />
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-danger">{lowStockCount} producto{lowStockCount > 1 ? "s" : ""} con stock bajo</p>
-            <p className="text-xs text-danger/80">Revisar y reabastecer antes de que se agoten.</p>
+      <TutorialTip step="stock-intro" title="Cargar un producto es fácil">
+        Poné el nombre, cuántas unidades tenés y el precio. Si te equivocaste, podés deshacer.
+      </TutorialTip>
+
+      {lastCreated && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-success/30 bg-success-light/60 p-4">
+          <p className="flex items-center gap-2 font-bold text-success">
+            <CheckCircle2 className="h-5 w-5" /> Listo, ya lo agregué a tu stock.
+          </p>
+          <div className="flex gap-2">
+            <Button variant="secondary" className="h-10" onClick={viewCreated}>Ver en mi stock</Button>
+            <Button variant="ghost" className="h-10" onClick={undoCreate}>
+              <Undo2 className="h-4 w-4" /> Deshacer
+            </Button>
           </div>
         </div>
       )}
 
-      <Card className="card-hover">
-        <CardHeader className="pb-4">
-          <CardTitle>Catálogo operativo</CardTitle>
-          <div className="relative max-w-sm mt-2">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder="Buscar por nombre, SKU o categoría..." value={search} onChange={(e) => handleSearchChange(e.target.value)} className="pl-9" />
+      <section className="grid gap-3 sm:grid-cols-3" aria-label="Resumen de tu stock">
+        <button
+          onClick={() => { setStockFilter("all"); setPage(1); }}
+          className={`rounded-2xl border bg-card p-4 text-left transition hover:shadow-md ${stockFilter === "all" ? "border-primary" : "border-border/60"}`}
+        >
+          <p className="text-sm text-muted-foreground">Productos</p>
+          <p className="mt-1 text-3xl font-extrabold">{products.length}</p>
+          <p className="text-xs text-muted-foreground">en tu lista</p>
+        </button>
+        <button
+          onClick={() => { setStockFilter("attention"); setPage(1); }}
+          className={`rounded-2xl border bg-card p-4 text-left transition hover:shadow-md ${stockFilter === "attention" ? "border-warning" : "border-border/60"}`}
+        >
+          <p className="text-sm text-muted-foreground">Necesitan atención</p>
+          <p className="mt-1 text-3xl font-extrabold text-warning">{attentionCount}</p>
+          <p className="text-xs text-muted-foreground">pocos o sin stock</p>
+          {attentionCount > 0 && (
+            <p className="mt-2 text-xs font-semibold text-warning">Ver cuáles →</p>
+          )}
+        </button>
+        <button
+          onClick={() => { setStockFilter("out"); setPage(1); }}
+          className={`rounded-2xl border bg-card p-4 text-left transition hover:shadow-md ${stockFilter === "out" ? "border-danger" : "border-border/60"}`}
+        >
+          <p className="text-sm text-muted-foreground">Se acabaron</p>
+          <p className="mt-1 text-3xl font-extrabold text-danger">{outCount}</p>
+          <p className="text-xs text-muted-foreground">hay que reponer</p>
+        </button>
+      </section>
+
+      <Card>
+        <CardContent className="p-4 sm:p-6">
+          <div className="relative">
+            <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar por nombre o código… Ej: Café"
+              aria-label="Buscar productos"
+              className="h-14 pl-12 text-base"
+            />
           </div>
-          <div className="flex flex-wrap gap-2 mt-3">
-            <select
+
+          <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar productos">
+            {[
+              { value: "all", label: "Todos" },
+              { value: "attention", label: "Se me está acabando" },
+              { value: "out", label: "Sin stock" },
+              { value: "still", label: "Sin movimiento" },
+            ].map((option) => (
+              <button
+                key={option.value}
+                onClick={() => { setStockFilter(option.value as typeof stockFilter); setPage(1); }}
+                aria-pressed={stockFilter === option.value}
+                className={`min-h-11 rounded-full px-4 text-sm font-semibold transition ${
+                  stockFilter === option.value
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "bg-muted/60 text-foreground hover:bg-muted"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+            <Select
               value={filterCategory}
               onChange={(e) => { setFilterCategory(e.target.value); setPage(1); }}
-              className="h-8 rounded-lg border border-border bg-card px-2 text-xs font-medium text-foreground outline-none transition hover:border-primary/40 focus:border-primary/40 focus:ring-2 focus:ring-primary/10"
+              className="h-11 w-auto min-w-40"
+              aria-label="Filtrar por categoría"
             >
               <option value="all">Todas las categorías</option>
-              {categories.map((cat) => (
-                <option key={cat} value={cat}>{cat}</option>
-              ))}
-            </select>
-            <div className="flex rounded-lg border border-border overflow-hidden">
-              {[
-                { value: "all", label: "Stock" },
-                { value: "low", label: "Bajo" },
-                { value: "ok", label: "OK" },
-              ].map((opt) => (
-                <button
-                  key={opt.value}
-                  onClick={() => { setFilterStock(opt.value); setPage(1); }}
-                  className={`px-3 py-1 text-xs font-medium transition ${
-                    filterStock === opt.value
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-card text-muted-foreground hover:bg-muted/60"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-            <div className="flex rounded-lg border border-border overflow-hidden">
-              {[
-                { value: "all", label: "Margen" },
-                { value: "low", label: "<25%" },
-                { value: "medium", label: "25-40%" },
-                { value: "high", label: ">40%" },
-              ].map((opt) => (
-                <button
-                  key={opt.value}
-                  onClick={() => { setFilterMargin(opt.value); setPage(1); }}
-                  className={`px-3 py-1 text-xs font-medium transition ${
-                    filterMargin === opt.value
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-card text-muted-foreground hover:bg-muted/60"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-            {(filterCategory !== "all" || filterStock !== "all" || filterMargin !== "all") && (
-              <button
-                onClick={() => { setFilterCategory("all"); setFilterStock("all"); setFilterMargin("all"); setPage(1); }}
-                className="px-3 py-1 text-xs font-medium text-danger hover:bg-danger/10 rounded-lg transition"
+              {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+            </Select>
+            {hasFilters && (
+              <Button
+                variant="ghost"
+                className="h-11"
+                onClick={() => { setStockFilter("all"); setFilterCategory("all"); setPage(1); }}
               >
                 Limpiar filtros
-              </button>
+              </Button>
             )}
           </div>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <div className="p-6">
-              <TableSkeleton rows={6} cols={5} />
+
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+            <p className="text-sm text-muted-foreground">
+              {loading ? "Cargando tu stock…" : `${filtered.length} producto${filtered.length === 1 ? "" : "s"}`}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="ghost" className="h-10" onClick={() => setShowImportModal(true)}>
+                <FileUp className="h-4 w-4" /> Traer mi lista
+              </Button>
+              <Button variant="ghost" className="h-10" onClick={() => exportProducts("csv")}>
+                <Download className="h-4 w-4" /> Guardar copia
+              </Button>
             </div>
-          ) : filtered.length === 0 ? (
-            <EmptyState
-              icon={Boxes}
-              title={search ? "Sin resultados." : "No hay productos"}
-              description={search ? "Intentá con otros términos de búsqueda." : "Cargá tu primer producto o importá desde un archivo CSV para empezar a gestionar tu stock."}
-              action={!search ? { label: "Crear producto", href: "#" } : undefined}
-            />
+          </div>
+
+          {loading ? (
+            <div className="grid gap-4 py-8 sm:grid-cols-2 xl:grid-cols-3">
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <div key={i} className="h-56 animate-pulse rounded-2xl bg-muted/60" />
+              ))}
+            </div>
+          ) : visibleProducts.length === 0 ? (
+            <div className="flex flex-col items-center py-14 text-center">
+              <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-primary-light/50 text-4xl" aria-hidden>📦</div>
+              <h2 className="mt-4 text-xl font-bold">
+                {search || hasFilters ? "No encontré productos con esos filtros." : "Tu stock está esperando."}
+              </h2>
+              <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">
+                {search || hasFilters
+                  ? "Probá con otro nombre o tocá “Limpiar filtros”."
+                  : "Cargá tu primer producto o traé tu lista desde un archivo. Es cuestión de minutos."}
+              </p>
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {!search && !hasFilters && (
+                  <>
+                    <Button className="h-12" onClick={() => setShowQuickModal(true)}>
+                      <Plus className="h-5 w-5" /> Agregar mi primer producto
+                    </Button>
+                    <Button variant="secondary" className="h-12" onClick={() => setShowImportModal(true)}>
+                      Traer mi lista
+                    </Button>
+                  </>
+                )}
+                {(search || hasFilters) && (
+                  <Button variant="secondary" className="h-12" onClick={() => { setSearch(""); setStockFilter("all"); setFilterCategory("all"); }}>
+                    Limpiar filtros
+                  </Button>
+                )}
+              </div>
+            </div>
           ) : (
             <>
-              {/* Tabla — solo desktop */}
-              <div className="hidden sm:block overflow-hidden rounded-xl border border-border">
-                <table className="table-modern">
-                  <thead>
-                    <tr>
-                      <th className="text-left">Producto</th>
-                      <th className="text-left">Categoria</th>
-                      <th className="text-left">Stock</th>
-                      <th className="text-left">Costo</th>
-                      <th className="text-left">Venta</th>
-                      <th className="text-left">Margen</th>
-                      <th className="text-left">Estado</th>
-                      <th className="text-left">Proveedores</th>
-                      <th className="text-left">Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {paginatedProducts.map((product) => {
-                      const margin = product.sellingPrice > 0 ? Math.round(((product.sellingPrice - product.costPrice) / product.sellingPrice) * 100) : 0;
-                      const isLow = product.currentStock <= product.minStock;
-                      const pSuppliers = productSuppliers.get(product.id) ?? [];
-                      return (
-                        <tr key={product.id}>
-                          <td><p className="font-semibold">{product.name}</p><p className="text-xs text-muted-foreground font-mono">{product.sku}</p></td>
-                           <td><span className="inline-flex h-6 items-center justify-center rounded-md bg-accent-light px-2 text-xs font-medium text-accent">{product.category ?? "-"}</span></td>
-                          <td><span className={`inline-flex h-7 items-center justify-center rounded-md px-2 text-xs font-bold ${isLow ? "bg-danger-light text-danger" : "bg-success-light text-success"}`}>{product.currentStock}</span></td>
-                          <td className="text-sm text-muted-foreground">{moneyFormatter.format(product.costPrice)}</td>
-                          <td className="text-sm font-medium">{moneyFormatter.format(product.sellingPrice)}</td>
-                          <td><span className={`inline-flex h-6 items-center justify-center rounded-md px-2 text-xs font-bold ${margin >= 40 ? "bg-success-light text-success" : margin >= 25 ? "bg-warning-light text-warning" : "bg-danger-light text-danger"}`}>{margin}%</span></td>
-                          <td><Badge tone={isLow ? "danger" : "success"}>{isLow ? "Bajo" : "OK"}</Badge></td>
-                          <td>
-                            {pSuppliers.length > 0 ? (
-                              <span className="text-xs text-muted-foreground" title={pSuppliers.map(s => s.supplierName).join(", ")}>
-                                {pSuppliers.length} proveedor{pSuppliers.length > 1 ? "es" : ""}
-                              </span>
-                            ) : (
-                              <span className="text-xs text-muted-foreground">-</span>
-                            )}
-                          </td>
-                           <td>
-                            <div className="flex items-center gap-1.5">
-                              <button onClick={() => openEdit(product)} title="Editar producto" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"><Pencil className="h-4 w-4" /></button>
-                              <button onClick={() => handleDelete(product.id)} title="Eliminar producto" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger"><Trash2 className="h-4 w-4" /></button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {visibleProducts.map((product) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    adjusting={Boolean(adjusting[product.id])}
+                    onAdjustStock={(p, delta) => void adjustStock(p as Product, delta)}
+                    onEdit={(p) => openEdit(p as Product)}
+                    onDelete={(p) => setProductToDelete(p as Product)}
+                  />
+                ))}
               </div>
-
-              {/* Cards — solo mobile */}
-              <div className="flex flex-col gap-3 sm:hidden">
-                {paginatedProducts.map((product) => {
-                  const margin = product.sellingPrice > 0 ? Math.round(((product.sellingPrice - product.costPrice) / product.sellingPrice) * 100) : 0;
-                  const isLow = product.currentStock <= product.minStock;
-                  return (
-                    <div key={product.id} className="rounded-xl border border-border bg-card p-4">
-                      <div className="flex items-start justify-between gap-2 mb-3">
-                        <div>
-                          <p className="font-semibold text-sm">{product.name}</p>
-                          <p className="text-xs text-muted-foreground font-mono">{product.sku}</p>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button onClick={() => openEdit(product)} title="Editar producto" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"><Pencil className="h-4 w-4" /></button>
-                          <button onClick={() => handleDelete(product.id)} title="Eliminar producto" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger"><Trash2 className="h-4 w-4" /></button>
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-3 gap-2 text-center">
-                        <div className="rounded-lg bg-muted/60 p-2">
-                          <p className="text-[10px] text-muted-foreground mb-1">Stock</p>
-                          <span className={`inline-flex items-center justify-center rounded-md px-2 py-0.5 text-xs font-bold ${isLow ? "bg-danger-light text-danger" : "bg-success-light text-success"}`}>{product.currentStock}</span>
-                        </div>
-                        <div className="rounded-lg bg-muted/60 p-2">
-                          <p className="text-[10px] text-muted-foreground mb-1">Venta</p>
-                          <p className="text-xs font-semibold">{moneyFormatter.format(product.sellingPrice)}</p>
-                        </div>
-                        <div className="rounded-lg bg-muted/60 p-2">
-                          <p className="text-[10px] text-muted-foreground mb-1">Margen</p>
-                          <span className={`inline-flex items-center justify-center rounded-md px-2 py-0.5 text-xs font-bold ${margin >= 40 ? "bg-success-light text-success" : margin >= 25 ? "bg-warning-light text-warning" : "bg-danger-light text-danger"}`}>{margin}%</span>
-                        </div>
-                      </div>
-                      {product.category && (
-                        <div className="mt-2 flex items-center justify-between">
-                          <span className="inline-flex h-6 items-center justify-center rounded-md bg-accent-light px-2 text-xs font-medium text-accent">{product.category}</span>
-                          <Badge tone={isLow ? "danger" : "success"}>{isLow ? "Stock bajo" : "OK"}</Badge>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+              {totalPages > 1 && (
+                <div className="mt-6 flex justify-center">
+                  <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+                </div>
+              )}
             </>
-          )}
-
-          {filtered.length > 0 && (
-            <div className="mt-4 flex justify-center">
-              <Pagination page={page} totalPages={totalPages} onPageChange={handlePageChange} />
-            </div>
           )}
         </CardContent>
       </Card>
 
-      {/* Modal crear/editar */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-md animate-overlay">
-          <div className="w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl bg-card p-5 shadow-2xl max-h-[90vh] overflow-y-auto animate-modal">
-            <h2 className="text-lg font-bold mb-4">{editingProduct ? "Editar producto" : "Nuevo producto"}</h2>
-            {error && <div className="mb-4 rounded-lg bg-danger-light p-3 text-sm text-danger">{error}</div>}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="col-span-2"><label className="text-sm font-medium">Nombre *</label><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Ej: Cafe Brasil 1kg" /></div>
-              <div><label className="text-sm font-medium">SKU *</label><Input value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} placeholder="CAF-001" /></div>
-              <div><label className="text-sm font-medium">Categoria</label><Input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="Almacen" /></div>
-              <div><label className="text-sm font-medium">Stock actual</label><Input type="number" value={form.currentStock} onChange={(e) => setForm({ ...form, currentStock: e.target.value })} /></div>
-              <div><label className="text-sm font-medium">Stock minimo</label><Input type="number" value={form.minStock} onChange={(e) => setForm({ ...form, minStock: e.target.value })} /></div>
-              <div><label className="text-sm font-medium">Precio costo</label><Input type="number" step="0.01" value={form.costPrice} onChange={(e) => setForm({ ...form, costPrice: e.target.value })} /></div>
-              <div><label className="text-sm font-medium">Precio venta</label><Input type="number" step="0.01" value={form.sellingPrice} onChange={(e) => setForm({ ...form, sellingPrice: e.target.value })} /></div>
-              <div className="col-span-2"><label className="text-sm font-medium">Descripcion</label><Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
-              <div className="col-span-2 flex items-center gap-2">
-                <input type="checkbox" id="isActive" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} className="h-4 w-4 rounded border-border text-primary focus:ring-primary" />
-                <label htmlFor="isActive" className="text-sm">Producto activo</label>
-              </div>
+      <p className="text-center text-xs text-muted-foreground">
+        ¿Querés ver ejemplos de cómo usar Ztocky?{" "}
+        <Link href="/dashboard/help" className="font-semibold text-primary underline underline-offset-2">
+          Mirá el centro de ayuda
+        </Link>
+      </p>
+
+      <QuickProductModal
+        open={showQuickModal}
+        onClose={() => setShowQuickModal(false)}
+        onSubmit={handleQuickSubmit}
+        suppliers={suppliers}
+      />
+
+      <Modal
+        open={Boolean(editingProduct)}
+        onClose={() => setEditingProduct(null)}
+        title="Editar producto"
+        description="Cambiá solo lo que quieras."
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setEditingProduct(null)}>Cancelar</Button>
+            <Button onClick={saveEdit} disabled={saving}>{saving ? "Guardando…" : "Guardar cambios"}</Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          {formErrors.general && <p role="alert" className="rounded-lg bg-danger-light p-3 text-sm text-danger">{formErrors.general}</p>}
+          <Field label="Nombre del producto" required error={formErrors.name}>
+            {(props) => <Input {...props} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Quedan" error={formErrors.currentStock}>
+              {(props) => <Input {...props} type="number" min="0" value={form.currentStock} onChange={(e) => setForm({ ...form, currentStock: e.target.value })} />}
+            </Field>
+            <Field label="Avisame cuando baje de">
+              {(props) => <Input {...props} type="number" min="0" value={form.minStock} onChange={(e) => setForm({ ...form, minStock: e.target.value })} />}
+            </Field>
+            <Field label="Precio de venta" error={formErrors.sellingPrice}>
+              {(props) => <Input {...props} type="number" min="0" step="0.01" value={form.sellingPrice} onChange={(e) => setForm({ ...form, sellingPrice: e.target.value })} />}
+            </Field>
+            <Field label="Costo">
+              {(props) => <Input {...props} type="number" min="0" step="0.01" value={form.costPrice} onChange={(e) => setForm({ ...form, costPrice: e.target.value })} />}
+            </Field>
+          </div>
+          <Field label="Categoría">
+            {(props) => <Input {...props} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="Ej: Almacén" />}
+          </Field>
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} className="h-4 w-4" />
+            Producto activo
+          </label>
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(productToDelete)}
+        title="¿Borrar este producto?"
+        description={productToDelete ? `Vas a borrar “${productToDelete.name}”. Podés deshacerlo durante unos segundos desde el aviso.` : ""}
+        confirmLabel="Borrar producto"
+        onCancel={() => setProductToDelete(null)}
+        onConfirm={() => {
+          const product = productToDelete;
+          setProductToDelete(null);
+          if (product) void deleteProduct(product);
+        }}
+      />
+
+      <Modal
+        open={showImportModal}
+        onClose={() => { setShowImportModal(false); setImportStep("idle"); setImportRecords([]); setImportResult(null); }}
+        title="Traer mi lista de productos"
+        description="Pegá tu lista o elegí un archivo. Nosotros la preparamos."
+        size="lg"
+        footer={
+          importStep === "idle" ? (
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="ghost" onClick={downloadTemplate}>Descargar plantilla</Button>
+              <Button
+                onClick={() => prepareImport(parseCsv(importText))}
+                disabled={!importText.trim()}
+              >
+                Ver vista previa
+              </Button>
             </div>
+          ) : importStep === "preview" ? (
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setImportStep("idle")}>Volver</Button>
+              <Button onClick={runImport}>Sí, agregarlos</Button>
+            </div>
+          ) : importStep === "done" ? (
+            <div className="flex justify-end">
+              <Button onClick={() => { setShowImportModal(false); setImportStep("idle"); setImportRecords([]); setImportText(""); }}>Listo</Button>
+            </div>
+          ) : null
+        }
+      >
+        {importStep === "idle" && (
+          <div className="space-y-4">
+            <div className="rounded-xl bg-primary-light/40 p-4 text-sm leading-6">
+              <p className="font-bold">La plantilla tiene tres columnas:</p>
+              <p><strong>nombre</strong> (qué vendés), <strong>stock</strong> (cuántos tenés) y <strong>precio</strong> (cuánto cobrás).</p>
+              <p className="mt-1">Ejemplo: <code className="rounded bg-card px-1">Café Brasil 1 kg,100,11800</code></p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" className="h-10" onClick={() => document.getElementById("import-csv-file")?.click()}>
+                <FileText className="h-4 w-4" /> Elegir archivo CSV
+              </Button>
+              <Button variant="secondary" className="h-10" onClick={() => document.getElementById("import-excel-file")?.click()}>
+                <FileSpreadsheet className="h-4 w-4" /> Elegir Excel
+              </Button>
+            </div>
+            <input id="import-csv-file" type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => void importFromFile(e, false)} />
+            <input id="import-excel-file" type="file" accept=".xlsx,.xls" className="hidden" onChange={(e) => void importFromFile(e, true)} />
+            <Field label="O pegá tu lista acá" hint="Una fila por producto, separada por comas.">
+              {(props) => (
+                <Textarea
+                  {...props}
+                  value={importText}
+                  onChange={(e) => setImportText(e.target.value)}
+                  placeholder={TEMPLATE}
+                  className="min-h-40 font-mono text-sm"
+                />
+              )}
+            </Field>
+          </div>
+        )}
 
-            {!editingProduct && (
-              <>
-                <hr className="my-4 border-border" />
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <input type="checkbox" id="linkToSupplier" checked={linkToSupplier} onChange={(e) => setLinkToSupplier(e.target.checked)} className="h-4 w-4 rounded border-border text-primary focus:ring-primary" />
-                    <label htmlFor="linkToSupplier" className="text-sm font-medium">Vincular a un proveedor</label>
-                  </div>
-                  {linkToSupplier && (
-                    <div className="grid grid-cols-2 gap-3 pl-6 border-l-2 border-primary/20">
-                      <div className="col-span-2">
-                        <label className="text-sm font-medium">Proveedor</label>
-                        <select className="h-10 w-full rounded-lg border border-border bg-card px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
-                          value={form.supplierId} onChange={(e) => setForm({ ...form, supplierId: e.target.value })}>
-                          <option value="">Seleccionar proveedor...</option>
-                          {suppliers.map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
-                        </select>
-                      </div>
-                      <div><label className="text-sm font-medium">Precio de compra</label><Input type="number" step="0.01" value={form.catalogUnitPrice} onChange={(e) => setForm({ ...form, catalogUnitPrice: e.target.value })} placeholder="$0" /></div>
-                      <div><label className="text-sm font-medium">Cant. minima</label><Input type="number" value={form.catalogMinQty} onChange={(e) => setForm({ ...form, catalogMinQty: e.target.value })} placeholder="1" /></div>
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
+        {importStep === "preview" && (
+          <div className="space-y-4">
+            <h3 className="text-xl font-bold">Encontré {importRecords.length} productos. ¿Los agrego?</h3>
+            <p className="text-sm text-muted-foreground">Revisá los primeros. El resto se va a agregar igual.</p>
+            <div className="overflow-hidden rounded-xl border border-border">
+              <table className="table-modern">
+                <thead><tr><th className="text-left">Nombre</th><th className="text-left">Stock</th><th className="text-left">Precio</th></tr></thead>
+                <tbody>
+                  {importRecords.slice(0, 6).map((record, index) => (
+                    <tr key={index}>
+                      <td className="font-semibold">{recordValue(record, "nombre", "name") || <span className="text-danger">Sin nombre</span>}</td>
+                      <td>{recordValue(record, "stock", "stockactual", "currentstock") || "0"}</td>
+                      <td>{moneyFormatter.format(Number(recordValue(record, "precio", "venta", "precioventa", "sellingprice")) || 0)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Sparkles className="h-4 w-4 text-primary" />
+              Los que no tengan código, Ztocky les pone uno automáticamente.
+            </p>
+          </div>
+        )}
 
-            <div className="flex justify-end gap-2 mt-6">
-              <Button variant="ghost" onClick={() => setShowModal(false)}>Cancelar</Button>
-              <Button onClick={handleSave} disabled={saving || !form.name || !form.sku}>{saving ? "Guardando..." : editingProduct ? "Guardar cambios" : "Crear producto"}</Button>
+        {importStep === "importing" && (
+          <div className="space-y-3 py-6 text-center">
+            <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />
+            <p className="font-semibold">Agregando tus productos…</p>
+            <div className="h-2 overflow-hidden rounded-full bg-muted">
+              <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${importProgress}%` }} />
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Modal importar */}
-      {showImportModal && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl bg-card p-5 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <h2 className="text-lg font-bold mb-2">Importar productos desde CSV</h2>
-            <p className="text-sm text-muted-foreground mb-4">Columnas: nombre, sku, categoria, currentStock, minStock, costPrice, sellingPrice, isActive</p>
-            <textarea className="w-full h-36 rounded-xl border border-border bg-card p-3 text-sm font-mono outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" value={importText} onChange={(e) => setImportText(e.target.value)} placeholder={`nombre,sku,categoria,currentStock,minStock,costPrice,sellingPrice,isActive\nCafe Brasil 1kg,CAF-001,Almacen,100,20,7400,11800,true`} />
-
-            {importStatus === "importing" && (
-              <div className="mt-4 space-y-2">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Importando en lotes...
-                </div>
-                <div className="h-2 rounded-full bg-muted overflow-hidden">
-                  <div className="h-full rounded-full bg-primary transition-all duration-300" style={{ width: `${importProgress}%` }} />
-                </div>
-                <p className="text-xs text-muted-foreground text-right">{importProgress}%</p>
+        {importStep === "done" && importResult && (
+          <div className="space-y-3">
+            <p className="flex items-center gap-2 text-lg font-bold">
+              {importResult.errors?.length ? <AlertTriangle className="h-5 w-5 text-warning" /> : <CheckCircle2 className="h-5 w-5 text-success" />}
+              {importResult.created > 0
+                ? `Se agregaron ${importResult.created} producto${importResult.created === 1 ? "" : "s"}.`
+                : "No se pudo agregar ningún producto."}
+            </p>
+            {importResult.errors?.length ? (
+              <div className="rounded-xl bg-danger-light/50 p-4 text-sm">
+                <p className="font-bold">{importResult.errors.length} no se {importResult.errors.length === 1 ? "pudo" : "pudieron"}: revisalos acá.</p>
+                <ul className="mt-2 space-y-1">
+                  {importResult.errors.slice(0, 12).map((error, index) => <li key={index}>• {error}</li>)}
+                </ul>
               </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">Ya están en tu stock, listos para vender.</p>
             )}
-
-            {importResult && (
-              <div className="mt-3 rounded-lg bg-muted p-3 text-sm space-y-1">
-                <div className="flex items-center gap-2">
-                  {importResult.created === importResult.total ? (
-                    <CheckCircle2 className="h-4 w-4 text-success" />
-                  ) : (
-                    <AlertTriangle className="h-4 w-4 text-warning" />
-                  )}
-                  <p>Importados: <span className="font-bold">{importResult.created}</span> / {importResult.total}</p>
-                </div>
-                {importResult.errors?.map((e, i) => <p key={i} className="text-danger text-xs ml-6">{e}</p>)}
-              </div>
-            )}
-            <div className="flex justify-end gap-2 mt-4">
-              <Button variant="ghost" onClick={() => { setShowImportModal(false); setImportStatus("idle"); }}>Cerrar</Button>
-              <Button onClick={handleImport} disabled={!importText.trim() || importStatus === "importing"}>{importStatus === "importing" ? "Importando..." : "Importar"}</Button>
-            </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </div>
   );
 }
