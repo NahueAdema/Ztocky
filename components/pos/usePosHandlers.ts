@@ -3,6 +3,7 @@
 import { useCallback } from "react";
 import { useToast } from "@/components/ui/toast";
 import { moneyFormatter } from "@/lib/format";
+import { friendlyError } from "@/lib/friendly-error";
 import {
   type CartItem,
   type CashRegister,
@@ -118,7 +119,7 @@ export function usePosHandlers({
       });
       const data = await res.json();
       if (!res.ok) {
-        toast(data.error ?? "Error al procesar", "error");
+        toast(friendlyError(data.error, "No se pudo completar la venta."), "error");
         return;
       }
       setShowReceipt(data.sale);
@@ -156,7 +157,6 @@ export function usePosHandlers({
   }, [cart, register, paymentMethod, discount, amountPaid, selectedCustomer, toast, setShowReceipt, clearCart, setDiscount, setCashReceived, setAmountPaid, setSelectedCustomer, setShowMobileCart, fetchProducts, fetchRegister, fetchDailySummary, setProcessing, onOfflineSale]);
 
   const handleVoidSale = useCallback(async (saleId: string) => {
-    if (!confirm("Anular esta venta? Se restaurará el stock.")) return;
     try {
       const res = await fetch("/api/dashboard/pos/void", {
         method: "POST",
@@ -165,14 +165,14 @@ export function usePosHandlers({
       });
       const data = await res.json();
       if (!res.ok) {
-        toast(data.error ?? "Error al anular", "error");
+        toast(friendlyError(data.error, "No se pudo anular la venta."), "error");
         return;
       }
       toast("Venta anulada, stock restaurado", "success");
       fetchProducts();
       fetchDailySummary();
     } catch {
-      toast("Error de conexión", "error");
+      toast(friendlyError("error de conexión"), "error");
     }
   }, [toast, fetchProducts, fetchDailySummary]);
 
@@ -190,7 +190,7 @@ export function usePosHandlers({
       });
       const data = await res.json();
       if (!res.ok) {
-        toast(data.error ?? "Error", "error");
+        toast(friendlyError(data.error, "No se pudo completar. Intentá de nuevo."), "error");
         return;
       }
       setRegister(data.register);
@@ -198,7 +198,7 @@ export function usePosHandlers({
       setOpeningAmount("");
       toast("Caja abierta", "success");
     } catch {
-      toast("Error de conexión", "error");
+      toast(friendlyError("error de conexión"), "error");
     }
   }, [openingAmount, deviceId, toast, setRegister, setShowOpenModal, setOpeningAmount]);
 
@@ -208,13 +208,6 @@ export function usePosHandlers({
       toast("Ingresá un monto válido", "error");
       return;
     }
-    if (cart.length > 0) {
-      const confirmed = confirm(
-        `Hay ${cart.length} producto${cart.length > 1 ? "s" : ""} en el carrito. ¿Cerrar la caja y vaciar el carrito?`
-      );
-      if (!confirmed) return;
-      clearCart();
-    }
     try {
       const res = await fetch("/api/dashboard/pos/session", {
         method: "PATCH",
@@ -223,7 +216,7 @@ export function usePosHandlers({
       });
       const data = await res.json();
       if (!res.ok) {
-        toast(data.error ?? "Error", "error");
+        toast(friendlyError(data.error, "No se pudo completar. Intentá de nuevo."), "error");
         return;
       }
       setRegister(null);
@@ -232,9 +225,9 @@ export function usePosHandlers({
       fetchDailySummary();
       toast(`Caja cerrada. Diferencia: ${moneyFormatter.format(data.register.difference)}`, data.register.difference === 0 ? "success" : "info");
     } catch {
-      toast("Error de conexión", "error");
+      toast(friendlyError("error de conexión"), "error");
     }
-  }, [closingAmount, register, cart, toast, clearCart, setRegister, setShowCloseModal, setClosingAmount, fetchDailySummary]);
+  }, [closingAmount, register, toast, setRegister, setShowCloseModal, setClosingAmount, fetchDailySummary]);
 
   const handleExportDaily = useCallback(() => {
     if (todaySales.length === 0) {

@@ -1,245 +1,332 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ElementType, type ReactNode } from "react";
 import Link from "next/link";
 import {
-  HelpCircle,
+  ArrowRight,
+  Boxes,
   ChevronDown,
+  HelpCircle,
+  Landmark,
   MessageSquare,
-  BookOpen,
-  Mail,
-  Bot,
   Package,
-  ShoppingCart,
-  CreditCard,
+  ReceiptText,
   ShieldCheck,
-  Users,
-  Siren,
+  ShoppingCart,
+  Store,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { ExampleHint } from "@/components/ui/example-hint";
+
+type FirstStep = {
+  title: string;
+  summary: string;
+  icon: ElementType;
+  href: string;
+  action: string;
+  steps: string[];
+  extra?: ReactNode;
+};
+
+const FIRST_STEPS: FirstStep[] = [
+  {
+    title: "Cargar un producto",
+    summary: "Nombre, cuántos tenés y precio. En 20 segundos.",
+    icon: Boxes,
+    href: "/dashboard/products",
+    action: "Ir a Mi stock",
+    steps: [
+      "Tocá “Agregar producto”.",
+      "Escribí el nombre, la cantidad y el precio de venta.",
+      "Tocá “Listo, agregalo”. Si te equivocaste, podés deshacer.",
+    ],
+    extra: (
+      <p className="text-sm leading-6 text-muted-foreground">
+        No tenés que escribir ningún código: nosotros lo generamos.
+        <ExampleHint>Ej: ZT-MI-NEGOCIO-4821. Si escaneás un código de barras, usamos ese.</ExampleHint>
+      </p>
+    ),
+  },
+  {
+    title: "Corregir el stock",
+    summary: "Decir cuántas unidades quedan, sin tablas.",
+    icon: Boxes,
+    href: "/dashboard/products",
+    action: "Ver mis productos",
+    steps: [
+      "Buscá el producto por nombre.",
+      "Tocá el − o el + hasta que quede correcto.",
+      "Si te pasaste, tocá Deshacer.",
+    ],
+  },
+  {
+    title: "Vender",
+    summary: "Cobrar y dejar constancia de la venta.",
+    icon: ShoppingCart,
+    href: "/dashboard/pos",
+    action: "Ir a vender",
+    steps: [
+      "Buscá el producto o escaneá su código.",
+      "Sumá la cantidad y revisá el total.",
+      "Elegí cómo te pagaron y confirmá.",
+    ],
+  },
+  {
+    title: "Anotar un gasto",
+    summary: "Tres preguntas: qué, cuánto y cuándo.",
+    icon: ReceiptText,
+    href: "/dashboard/expenses",
+    action: "Anotar gasto",
+    steps: [
+      "Elegí en qué se fue: alquiler, sueldos, servicios, insumos u otro.",
+      "Escribí el total pagado, con IVA incluido.",
+      "Tocá Hoy, Ayer o Elegir fecha.",
+    ],
+    extra: (
+      <p className="text-sm leading-6 text-muted-foreground">
+        Si pagaste $121 con 21% de IVA, el IVA son $21 y el precio sin IVA, $100.
+      </p>
+    ),
+  },
+  {
+    title: "Entender cómo va tu negocio",
+    summary: "Entró, Salió y Quedó. Sin contabilidad.",
+    icon: Landmark,
+    href: "/dashboard/finanzas",
+    action: "Ver mi resumen",
+    steps: [
+      "Entró: lo que cobraste por tus ventas.",
+      "Salió: gastos anotados y compras a proveedores.",
+      "Quedó: lo que vendiste menos lo que gastaste.",
+    ],
+  },
+];
 
 const faqs = [
   {
-    category: "Primeros pasos",
+    category: "Mi stock",
     questions: [
       {
-        q: "¿Cómo agrego productos a mi inventario?",
-        a: "Andá a la sección Productos y usá el botón \"Nuevo producto\". Podés cargarlos uno por uno, o subir un archivo CSV/Excel con varios a la vez desde la opción de importación.",
+        q: "¿Cómo agrego un producto?",
+        a: "Andá a Mi stock y tocá “Agregar producto”. Escribí el nombre, cuántas unidades tenés y el precio. El código lo generamos nosotros; si escaneás un código de barras, usamos ese.",
       },
       {
-        q: "¿Cómo invito a alguien a trabajar conmigo?",
-        a: "Abrí el menú de tu usuario (esquina superior derecha) → Equipo. Desde ahí podés enviar una invitación por email y elegir si la persona será Miembro o Administrador.",
+        q: "¿Qué significan los colores del stock?",
+        a: "Rojo: se acaba o ya no queda. Amarillo: hay pocos y conviene pedir más. Verde: hay suficiente.",
       },
       {
-        q: "¿Qué es un workspace?",
-        a: "Es tu espacio de trabajo: agrupa los productos, ventas, proveedores y miembros de tu negocio. Todo lo que cargues queda dentro de ese espacio.",
+        q: "¿Cómo traigo mi lista de una planilla?",
+        a: "En Mi stock tocá “Traer mi lista”. Subí tu Excel o CSV y seguí las indicaciones. Si una fila tiene un problema, te decimos cuál es, sin códigos raros.",
+      },
+      {
+        q: "¿Puedo corregir una cantidad?",
+        a: "Buscá el producto y tocá el − o el +. Si te pasaste, tocá Deshacer.",
       },
     ],
   },
   {
-    category: "Punto de venta (POS)",
+    category: "Vender",
     questions: [
       {
         q: "¿Cómo cobro una venta?",
-        a: "En el Punto de Venta, agregá los productos al carrito, elegí el método de pago (efectivo, tarjeta, transferencia o cuenta corriente) y presioná Cobrar. Podés aplicar descuentos por producto o al total.",
+        a: "En Vender, sumá los productos al carrito, elegí cómo te pagaron y tocá Cobrar. Si hiciste un descuento, también podés cargarlo ahí.",
       },
       {
-        q: "¿Cómo escaneo códigos de barras con la cámara?",
-        a: "En el POS, tocá el botón de la cámara. Necesitás conexión HTTPS y aceptar el permiso de cámara. En iOS abrí la web desde Safari (no desde la app instalada). Android funciona tanto en Chrome como en la app.",
+        q: "¿Cómo escaneo un código de barras?",
+        a: "En Vender, tocá el botón de la cámara y aceptá el permiso. En iPhone abrí la página desde Safari; en Android funciona con Chrome o con la app instalada.",
       },
       {
-        q: "¿Qué es la apertura de caja?",
-        a: "Es controlar cuánto efectivo hay al iniciar y al cerrar el día. Al abrir la caja indicás el efectivo inicial; al cerrar, marcás el final y el sistema calcula la diferencia.",
+        q: "¿Qué es abrir y cerrar la caja?",
+        a: "Es anotar cuánto efectivo hay al empezar y al terminar el día. Ztocky calcula la diferencia para que sepas si sobró o faltó.",
       },
       {
         q: "¿Cómo hago una devolución?",
-        a: "En la sección Devoluciones, seleccioná la venta que querés anular, elegí los productos a devolver y confirmá. El stock se restaura automáticamente.",
+        a: "En Devoluciones elegí la venta, marcá los productos que vuelven y confirmá. El stock vuelve a sumarse solo.",
       },
     ],
   },
   {
-    category: "Inventario y stock",
+    category: "Gastos y números",
     questions: [
       {
-        q: "¿Qué significa una alerta de stock?",
-        a: "El sistema vigila tu stock y te avisa cuando algo baja de nivel. Hay tres tipos: bajo (LOW_STOCK), crítico (CRITICAL_STOCK, se agota pronto) y sin movimiento (STAGNANT_STOCK, no se vende hace tiempo).",
+        q: "¿Cómo anoto un gasto?",
+        a: "Entrá a Gastos y tocá “Anotar gasto”. Contás en qué se fue, cuánto pagaste y cuándo. Si querés agregar IVA o método de pago, está en “Más opciones”.",
       },
       {
-        q: "¿Cómo se calcula el \"burn rate\"?",
-        a: "Es la velocidad a la que vendés un producto, calculada con tus últimos 30 días de ventas. Sirve para estimar cuándo se va a agotar y cuánto conviene pedir.",
+        q: "¿Qué significan Entró, Salió y Quedó?",
+        a: "Entró es lo que cobraste. Salió es lo que gastaste. Quedó es la diferencia. No necesitás saber contabilidad para leerlo.",
       },
       {
-        q: "¿Cómo registro una orden de compra?",
-        a: "En la sección Órdenes creás una orden nueva, elegís el proveedor, agregás los productos con cantidad y precio, y la vas moviendo de estado: borrador → enviada → confirmada → recibida.",
+        q: "¿Cómo sé si algo se va a acabar?",
+        a: "Mirá el semáforo en Mi stock o las alertas. Te avisamos con “Se te acaba” o “Hay pocos” para que puedas reponer a tiempo.",
       },
     ],
   },
   {
-    category: "Facturación y pagos",
+    category: "Mi negocio y mi equipo",
     questions: [
       {
-        q: "¿Puedo vender a cuenta corriente?",
-        a: "Sí. En el POS elegí el método \"Cta Cte\" y vinculá un cliente. La deuda queda registrada en la ficha del cliente y podés cargar pagos después.",
+        q: "¿Qué es mi negocio?",
+        a: "Es tu espacio: ahí quedan los productos, ventas, gastos y las personas que trabajan con vos. Si tenés más de un local, podés crear uno por cada uno.",
       },
       {
-        q: "¿Cómo descargo o imprimo un ticket?",
-        a: "Al finalizar una venta, la pantalla de confirmación te deja descargar el ticket en PDF o imprimirlo directamente. Tiene formato térmico 80mm.",
+        q: "¿Cómo invito a alguien?",
+        a: "Abrí el menú con tu nombre → Mi equipo. Escribí su email, elegí el rol en palabras y mandá la invitación.",
+      },
+      {
+        q: "¿Dónde veo mi plan?",
+        a: "En el menú de tu usuario → Configuración. Ahí ves el plan, los días que te quedan de prueba y el estado de la suscripción.",
+      },
+      {
+        q: "¿Qué pasa si se me vence la prueba?",
+        a: "Puede seguir viendo y descargando todo, pero no cargar cambios. Tus datos no se pierden.",
       },
     ],
   },
   {
-    category: "Alertas y notificaciones",
-    questions: [
-      {
-        q: "¿Cómo creo una regla de alerta?",
-        a: "Andá a Alertas → pestaña Reglas → \"Nueva regla\". Elegí qué vigilar (estado de stock, eventos o un resumen periódico), activá los canales que quieras (email, in-app o push) y guardá. Después podés usar \"Ejecutar ahora\" para probarla al instante.",
-      },
-      {
-        q: "¿Por qué no me llegan los emails de las alertas?",
-        a: "Chequeá dos cosas: que tu email esté verificado (lo confirmás en el link que te llega al registrarte) y que la regla tenga el canal \"email\" activado. Las notificaciones push e in-app no dependen del email.",
-      },
-      {
-        q: "¿Qué significa cada tipo de regla?",
-        a: "\"Estado de stock\" te avisa cuando un producto queda crítico, bajo o estancado. \"Eventos\" sigue actividades del feed como órdenes, pagos o registros. \"Resumen\" te envía un digest por email con la frecuencia que elijas (diario, cada 3 días, semanal o mensual).",
-      },
-    ],
-  },
-  {
-    category: "Suscripción y planes",
-    questions: [
-      {
-        q: "¿Cuánto cuesta Ztocky?",
-        a: "Cada workspace nuevo arranca con 30 días de prueba gratis. Después podés continuar con un plan de pago: Básica, Pro o Unlimited. Los precios y límites de cada plan los podés consultar desde la app y se administran centralmente.",
-      },
-      {
-        q: "¿Dónde veo mi plan y los días que me quedan de prueba?",
-        a: "Abrí el menú de tu usuario → Configuración. Ahí vas a ver la tarjeta \"Mi plan\" con el plan actual, los días restantes de prueba y el estado de la suscripción.",
-      },
-      {
-        q: "¿Qué pasa si se me vence la prueba o el plan?",
-        a: "Tu cuenta pasa a modo solo lectura: podés ver toda tu información y exportarla (CSV/Excel), pero no crear, editar ni borrar nada. Tus datos quedan intactos y no se pierde nada.",
-      },
-    ],
-  },
-  {
-    category: "Cuenta y seguridad",
+    category: "Tu cuenta",
     questions: [
       {
         q: "¿Cómo cambio mi contraseña?",
-        a: "Entrá a tu perfil desde el menú de usuario → Configuración, y ahí vas a encontrar la opción para actualizar tu contraseña.",
+        a: "Entrá al menú con tu nombre → Configuración y buscá “Cambiar contraseña”.",
       },
       {
         q: "¿Puedo usar Ztocky en el celular?",
-        a: "Sí. Ztocky es una app web progresiva (PWA): la podés agregar a la pantalla de inicio desde el navegador del celular y usarla como una app instalada, incluso con notificaciones.",
+        a: "Sí. Abrí la página en el navegador del celular y agregala a la pantalla de inicio. Se usa como una app.",
+      },
+      {
+        q: "¿Por qué no me llegan los avisos por email?",
+        a: "Revisá que tu email esté confirmado y que las alertas tengan activado el envío por email. Los avisos dentro de la app funcionan igual.",
       },
     ],
   },
 ];
 
-const contactCards = [
-  {
-    title: "Guía de uso",
-    description: "Guía completa por sección con atajos de teclado y ejemplos.",
-    icon: BookOpen,
-    href: "/dashboard/guide",
-    color: "bg-primary/10 text-primary",
-  },
-  {
-    title: "Consola IA",
-    description: "Preguntale a la IA sobre tu inventario, ventas y proveedores.",
-    icon: Bot,
-    href: "/dashboard/ai-console",
-    color: "bg-teal-500/10 text-teal-600",
-  },
-  {
-    title: "Feedback",
-    description: "Reportá un problema, pedí una función o dejá una sugerencia.",
-    icon: MessageSquare,
-    href: "/dashboard/feedback",
-    color: "bg-accent/10 text-accent",
-  },
-];
-
-const categoryIcon: Record<string, typeof Package> = {
-  "Primeros pasos": Users,
-  "Punto de venta (POS)": ShoppingCart,
-  "Inventario y stock": Package,
-  "Facturación y pagos": CreditCard,
-  "Alertas y notificaciones": Siren,
-  "Suscripción y planes": CreditCard,
-  "Cuenta y seguridad": ShieldCheck,
+const categoryIcon: Record<string, ElementType> = {
+  "Mi stock": Package,
+  "Vender": ShoppingCart,
+  "Gastos y números": Landmark,
+  "Mi negocio y mi equipo": Store,
+  "Tu cuenta": ShieldCheck,
 };
 
 export default function HelpPage() {
-  const [open, setOpen] = useState<string | null>(null);
+  const [openStep, setOpenStep] = useState<number | null>(0);
+  const [openFaq, setOpenFaq] = useState<string | null>(null);
 
   return (
-    <div className="space-y-6 animate-fade-in max-w-4xl mx-auto">
+    <div className="mx-auto max-w-4xl space-y-8 animate-fade-in">
       <div className="text-center">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-500 to-teal-600 shadow-lg shadow-teal/20 mb-3">
-          <HelpCircle className="h-7 w-7 text-white" />
+        <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10">
+          <HelpCircle className="h-7 w-7 text-primary" aria-hidden />
         </div>
-        <h1 className="page-title text-2xl sm:text-3xl font-bold tracking-tight">Centro de ayuda</h1>
-        <p className="mt-1 text-sm text-muted-foreground max-w-lg mx-auto">
-          Respuestas a las preguntas más frecuentes. No encontrás lo que buscás? Contactanos.
+        <h1 className="page-title text-2xl font-bold tracking-tight sm:text-3xl">Centro de ayuda</h1>
+        <p className="mx-auto mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
+          Todo junto y en orden: qué hacer paso a paso y las preguntas que más nos llegan.
         </p>
       </div>
 
-      {/* Contact cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {contactCards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <Link key={card.title} href={card.href} className="group rounded-2xl border border-border bg-card p-4 transition-all hover:border-primary/30 hover:bg-primary-light/40">
-              <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${card.color}`}>
-                <Icon className="h-5 w-5" />
-              </div>
-              <p className="mt-3 text-sm font-semibold group-hover:text-primary transition-colors">{card.title}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">{card.description}</p>
-            </Link>
-          );
-        })}
-      </div>
+      <section aria-labelledby="primeros-pasos">
+        <div className="mb-3">
+          <h2 id="primeros-pasos" className="text-xl font-bold">Primeros pasos</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Cinco tareas que vas a hacer seguido. Abrí una, leé tres líneas y volvé a tu trabajo.
+          </p>
+        </div>
+        <div className="space-y-3">
+          {FIRST_STEPS.map((step, index) => {
+            const Icon = step.icon;
+            const expanded = openStep === index;
 
-      {/* FAQ */}
+            return (
+              <div
+                key={step.title}
+                className="overflow-hidden rounded-2xl border border-border bg-card transition hover:border-primary/30"
+              >
+                <button
+                  type="button"
+                  onClick={() => setOpenStep(expanded ? null : index)}
+                  aria-expanded={expanded}
+                  className="flex w-full items-center gap-4 px-4 py-4 text-left sm:px-5"
+                >
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <Icon className="h-5 w-5" aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Paso {index + 1}</span>
+                    <span className="block text-base font-bold">{step.title}</span>
+                    <span className="mt-0.5 block text-sm text-muted-foreground">{step.summary}</span>
+                  </span>
+                  <ChevronDown
+                    className={`h-5 w-5 shrink-0 text-muted-foreground transition-transform ${expanded ? "rotate-180" : ""}`}
+                    aria-hidden
+                  />
+                </button>
+
+                {expanded && (
+                  <div className="border-t border-border px-4 py-4 sm:px-5">
+                    <ol className="space-y-2">
+                      {step.steps.map((text, stepIndex) => (
+                        <li key={text} className="flex gap-3 text-sm leading-6 text-foreground/85">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                            {stepIndex + 1}
+                          </span>
+                          <span>{text}</span>
+                        </li>
+                      ))}
+                    </ol>
+                    {step.extra && <div className="mt-4 rounded-xl bg-muted/40 p-4">{step.extra}</div>}
+                    <Link
+                      href={step.href}
+                      className="mt-4 inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-bold text-white transition hover:bg-primary-dark"
+                    >
+                      {step.action}
+                      <ArrowRight className="h-4 w-4" aria-hidden />
+                    </Link>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <HelpCircle className="h-4 w-4 text-primary" />
+            <HelpCircle className="h-4 w-4 text-primary" aria-hidden />
             Preguntas frecuentes
           </CardTitle>
-          <CardDescription>
-            Marcá la pregunta para ver la respuesta.
-          </CardDescription>
+          <CardDescription>Tocá la pregunta que quieras ver.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
           {faqs.map((group) => {
             const Icon = categoryIcon[group.category] ?? Package;
             return (
               <div key={group.category}>
-                <div className="flex items-center gap-2 mb-2">
+                <div className="mb-2 flex items-center gap-2">
                   <div className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10">
-                    <Icon className="h-3.5 w-3.5 text-primary" />
+                    <Icon className="h-3.5 w-3.5 text-primary" aria-hidden />
                   </div>
                   <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{group.category}</h3>
                 </div>
                 <div className="space-y-2">
                   {group.questions.map((fq) => {
                     const key = `${group.category}-${fq.q}`;
-                    const isOpen = open === key;
+                    const isOpen = openFaq === key;
                     return (
                       <div key={key} className="overflow-hidden rounded-xl border border-border/70">
                         <button
                           type="button"
-                          onClick={() => setOpen(isOpen ? null : key)}
+                          onClick={() => setOpenFaq(isOpen ? null : key)}
+                          aria-expanded={isOpen}
                           className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium transition-colors hover:bg-muted/40"
                         >
                           {fq.q}
-                          <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} />
+                          <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} aria-hidden />
                         </button>
                         {isOpen && (
-                          <div className="border-t border-border/60 bg-muted/20 px-4 py-3 text-sm text-foreground/80 leading-relaxed">
+                          <div className="border-t border-border/60 bg-muted/20 px-4 py-3 text-sm leading-relaxed text-foreground/80">
                             {fq.a}
                           </div>
                         )}
@@ -253,25 +340,24 @@ export default function HelpPage() {
         </CardContent>
       </Card>
 
-      {/* Still need help */}
-      <div className="rounded-2xl border border-primary/10 bg-gradient-to-r from-primary/5 to-teal-500/5 p-6 text-center">
-        <Mail className="h-6 w-6 text-primary mx-auto" />
-        <h3 className="mt-2 text-base font-semibold">¿Necesitás más ayuda?</h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Mandanos un mensaje por el formulario de feedback y te respondemos lo antes posible.
+      <section className="rounded-2xl border border-primary/15 bg-primary-light/40 p-6 text-center">
+        <MessageSquare className="mx-auto h-6 w-6 text-primary" aria-hidden />
+        <h2 className="mt-2 text-lg font-bold">¿No encontrás lo que buscás?</h2>
+        <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-muted-foreground">
+          Contanos qué pasó o qué necesitás. Escribilo como se lo contarías a una persona.
         </p>
         <Link
           href="/dashboard/feedback"
-          className="mt-4 inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-medium text-white shadow-sm shadow-primary/20 transition hover:bg-primary-dark"
+          className="mt-4 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-bold text-white shadow-sm shadow-primary/20 transition hover:bg-primary-dark"
         >
-          <MessageSquare className="h-4 w-4" />
-          Enviar feedback
+          Reportar un problema
+          <ArrowRight className="h-4 w-4" aria-hidden />
         </Link>
-        <div className="mt-3 flex items-center justify-center gap-2">
-          <Badge tone="muted">Soporte</Badge>
-          <Badge tone="muted">Helpdesk</Badge>
-        </div>
-      </div>
+      </section>
+
+      <p className="text-center text-sm leading-6 text-muted-foreground">
+        Si el texto se ve chico: abrí el menú con tu nombre y activá <strong className="font-semibold text-foreground">“Texto grande”</strong>.
+      </p>
     </div>
   );
 }

@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/ui/toast";
+import { friendlyError } from "@/lib/friendly-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Field } from "@/components/ui/field";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   UserPlus,
@@ -45,11 +47,14 @@ interface TeamManagerProps {
   workspaceName: string;
 }
 
+// Los valores internos OWNER/ADMIN/MEMBER no cambian; solo se muestran en palabras.
 const roleConfig = {
-  OWNER: { label: "Propietario", icon: Crown, tone: "default" as const },
-  ADMIN: { label: "Administrador", icon: UserCog, tone: "accent" as const },
-  MEMBER: { label: "Miembro", icon: UserPlus, tone: "muted" as const },
+  OWNER: { label: "Dueño", icon: Crown, tone: "default" as const },
+  ADMIN: { label: "Encargada o encargado", icon: UserCog, tone: "accent" as const },
+  MEMBER: { label: "Empleada o empleado", icon: UserPlus, tone: "muted" as const },
 };
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function initials(name: string) {
   return name
@@ -68,11 +73,13 @@ export function TeamManager({ currentUserId, canManage, workspaceName }: TeamMan
 
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"ADMIN" | "MEMBER">("MEMBER");
+  const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
 
   const [removing, setRemoving] = useState<Member | null>(null);
   const [removingInvite, setRemovingInvite] = useState<string | null>(null);
   const [busyRole, setBusyRole] = useState<string | null>(null);
+  const [roleChange, setRoleChange] = useState<{ member: Member; role: "ADMIN" | "MEMBER" } | null>(null);
   const [resending, setResending] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
@@ -95,34 +102,36 @@ export function TeamManager({ currentUserId, canManage, workspaceName }: TeamMan
   }, [fetchAll]);
 
   const handleInvite = async () => {
-    if (!inviteEmail.trim() || !inviteEmail.includes("@")) {
-      toast("Ingresá un email válido", "error");
+    const email = inviteEmail.trim();
+    if (!EMAIL_PATTERN.test(email)) {
+      setInviteError("Escribí un email completo, por ejemplo ana@negocio.com.");
       return;
     }
+    setInviteError(null);
     setInviting(true);
     try {
       const res = await fetch("/api/dashboard/workspace/invite", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole }),
+        body: JSON.stringify({ email, role: inviteRole }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast(data.error || "No se pudo invitar", "error");
+        toast(friendlyError(data.error, "No se pudo enviar la invitación."), "error");
         return;
       }
-      toast(`Invitación enviada a ${inviteEmail.trim()}`, "success");
+      toast(`Invitación enviada a ${email}`, "success");
       setInviteEmail("");
       setInviteRole("MEMBER");
       fetchAll();
     } catch {
-      toast("Error de conexión", "error");
+      toast(friendlyError("error de conexión"), "error");
     } finally {
       setInviting(false);
     }
   };
 
-  const handleRoleChange = async (member: Member, role: "ADMIN" | "MEMBER") => {
+  const performRoleChange = async (member: Member, role: "ADMIN" | "MEMBER") => {
     setBusyRole(member.id);
     try {
       const res = await fetch(`/api/dashboard/workspace/members/${member.id}`, {
@@ -130,18 +139,23 @@ export function TeamManager({ currentUserId, canManage, workspaceName }: TeamMan
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ role }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast(data.error || "No se pudo cambiar el rol", "error");
+        toast(friendlyError(data.error, "No se pudo cambiar el rol."), "error");
         return;
       }
-      toast("Rol actualizado", "success");
+      toast(`Listo, ${member.name} ahora es ${roleConfig[role].label.toLowerCase()}.`, "success");
       fetchAll();
     } catch {
-      toast("Error de conexión", "error");
+      toast(friendlyError("error de conexión"), "error");
     } finally {
       setBusyRole(null);
     }
+  };
+
+  const handleRoleChange = (member: Member, role: "ADMIN" | "MEMBER") => {
+    if (member.role === role) return;
+    setRoleChange({ member, role });
   };
 
   const handleRemove = async () => {
@@ -150,17 +164,17 @@ export function TeamManager({ currentUserId, canManage, workspaceName }: TeamMan
       const res = await fetch(`/api/dashboard/workspace/members/${removing.id}`, {
         method: "DELETE",
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast(data.error || "No se pudo eliminar", "error");
+        toast(friendlyError(data.error, "No se pudo quitar a esa persona."), "error");
         setRemoving(null);
         return;
       }
-      toast("Miembro eliminado", "success");
+      toast("Listo, la saqué del equipo.", "success");
       setRemoving(null);
       fetchAll();
     } catch {
-      toast("Error de conexión", "error");
+      toast(friendlyError("error de conexión"), "error");
       setRemoving(null);
     }
   };
@@ -172,16 +186,16 @@ export function TeamManager({ currentUserId, canManage, workspaceName }: TeamMan
         method: "DELETE",
       });
       if (!res.ok) {
-        const data = await res.json();
-        toast(data.error || "No se pudo cancelar", "error");
+        const data = await res.json().catch(() => ({}));
+        toast(friendlyError(data.error, "No se pudo cancelar la invitación."), "error");
         setRemovingInvite(null);
         return;
       }
-      toast("Invitación cancelada", "success");
+      toast("Listo, cancelé la invitación.", "success");
       setRemovingInvite(null);
       fetchAll();
     } catch {
-      toast("Error de conexión", "error");
+      toast(friendlyError("error de conexión"), "error");
       setRemovingInvite(null);
     }
   };
@@ -194,14 +208,14 @@ export function TeamManager({ currentUserId, canManage, workspaceName }: TeamMan
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ invitationId }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast(data.error || "No se pudo reenviar", "error");
+        toast(friendlyError(data.error, "No se pudo reenviar la invitación."), "error");
         return;
       }
-      toast("Invitación reenviada", "success");
+      toast("Listo, reenvié la invitación.", "success");
     } catch {
-      toast("Error de conexión", "error");
+      toast(friendlyError("error de conexión"), "error");
     } finally {
       setResending(null);
     }
@@ -225,33 +239,43 @@ export function TeamManager({ currentUserId, canManage, workspaceName }: TeamMan
               <UserPlus className="h-4 w-4 text-primary" />
             </div>
             <div>
-              <p className="text-sm font-semibold">Invitar a alguien</p>
-              <p className="text-xs text-muted-foreground">Enviá una invitación por email para sumar a tu equipo</p>
+              <p className="text-base font-bold">Invitar a alguien</p>
+              <p className="text-sm leading-6 text-muted-foreground">Enviá una invitación por email para sumar a tu equipo.</p>
             </div>
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <div className="relative flex-1">
-              <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleInvite()}
-                placeholder="email@ejemplo.com"
-                type="email"
-                className="pl-10"
-              />
-            </div>
-            <select
-              value={inviteRole}
-              onChange={(e) => setInviteRole(e.target.value as "ADMIN" | "MEMBER")}
-              className="h-10 rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-primary"
-            >
-              <option value="MEMBER">Miembro</option>
-              <option value="ADMIN">Administrador</option>
-            </select>
-            <Button onClick={handleInvite} disabled={inviting}>
+          <div className="grid gap-4 sm:grid-cols-[1fr_200px_auto] sm:items-end">
+            <Field label="Email" error={inviteError} hint="Ej: ana@negocio.com">
+              {(props) => (
+                <div className="relative">
+                  <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                  <Input
+                    {...props}
+                    value={inviteEmail}
+                    onChange={(event) => { setInviteEmail(event.target.value); setInviteError(null); }}
+                    onKeyDown={(event) => event.key === "Enter" && handleInvite()}
+                    placeholder="ana@negocio.com"
+                    type="email"
+                    className="h-11 pl-10"
+                  />
+                </div>
+              )}
+            </Field>
+            <Field label="Qué va a hacer">
+              {(props) => (
+                <select
+                  {...props}
+                  value={inviteRole}
+                  onChange={(event) => setInviteRole(event.target.value as "ADMIN" | "MEMBER")}
+                  className="h-11 w-full rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary-light/70"
+                >
+                  <option value="MEMBER">Empleada o empleado</option>
+                  <option value="ADMIN">Encargada o encargado</option>
+                </select>
+              )}
+            </Field>
+            <Button className="h-11" onClick={handleInvite} disabled={inviting}>
               {inviting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-              Invitar
+              Enviar invitación
             </Button>
           </div>
         </div>
@@ -262,15 +286,15 @@ export function TeamManager({ currentUserId, canManage, workspaceName }: TeamMan
         <div className="flex items-center justify-between px-5 py-4 border-b border-border">
           <div className="flex items-center gap-2">
             <Users className="h-4 w-4 text-primary" />
-            <h2 className="font-semibold">Miembros</h2>
+            <h2 className="text-base font-bold">Tu equipo</h2>
             <Badge tone="muted">{members.length}</Badge>
           </div>
         </div>
         {members.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-center px-4">
             <Users className="h-10 w-10 text-muted-foreground/40" />
-            <p className="mt-3 text-sm font-medium">Aún no hay miembros</p>
-            <p className="text-xs text-muted-foreground mt-1">Invita a tu equipo para empezar a colaborar.</p>
+            <p className="mt-3 text-base font-bold">Todavía no hay nadie en tu equipo</p>
+            <p className="mt-1 text-sm text-muted-foreground">Invitá a la persona que trabaja con vos.</p>
           </div>
         ) : (
           <ul className="divide-y divide-border/60">
@@ -281,53 +305,60 @@ export function TeamManager({ currentUserId, canManage, workspaceName }: TeamMan
               const isOwner = member.role === "OWNER";
               const canEditThis = canManage && !isSelf && !isOwner;
               return (
-                <li key={member.id} className="flex items-center gap-3 px-5 py-3.5">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-teal-600 text-xs font-bold text-white">
-                    {initials(member.name)}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <p className="truncate text-sm font-semibold">{member.name}</p>
-                      {isSelf && <Badge tone="success">Tú</Badge>}
+                <li key={member.id} className="px-5 py-5">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-500 to-teal-600 text-sm font-bold text-white">
+                        {initials(member.name)}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="truncate text-base font-semibold">{member.name}</p>
+                          {isSelf && <Badge tone="success">Vos</Badge>}
+                          <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                            member.role === "OWNER"
+                              ? "border-primary/20 bg-primary/10 text-primary"
+                              : member.role === "ADMIN"
+                                ? "border-accent/20 bg-accent/10 text-accent"
+                                : "border-border/60 bg-muted text-muted-foreground"
+                          }`}>
+                            <RoleIcon className="h-3 w-3" aria-hidden />
+                            {cfg.label}
+                          </span>
+                        </div>
+                        <p className="mt-1 truncate text-sm text-muted-foreground">{member.email}</p>
+                        {isOwner && (
+                          <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                            <Clock className="h-3 w-3" aria-hidden />
+                            Desde {new Date(member.joinedAt).toLocaleDateString("es-AR")}
+                          </p>
+                        )}
+                      </div>
                     </div>
-                    <p className="truncate text-xs text-muted-foreground">{member.email}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold ${
-                      member.role === "OWNER"
-                        ? "border-primary/20 bg-primary/10 text-primary"
-                        : member.role === "ADMIN"
-                          ? "border-accent/20 bg-accent/10 text-accent"
-                          : "border-border/60 bg-muted text-muted-foreground"
-                    }`}>
-                      <RoleIcon className="h-3 w-3" />
-                      {cfg.label}
-                    </span>
-                    {isOwner && (
-                      <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                        <Clock className="h-3 w-3" />
-                        desde {new Date(member.joinedAt).toLocaleDateString("es-AR")}
-                      </span>
-                    )}
                     {canEditThis && (
-                      <>
+                      <div className="flex items-center gap-2 pl-[60px] sm:pl-0">
+                        <label className="sr-only" htmlFor={`role-${member.id}`}>Cambiar rol de {member.name}</label>
                         <select
+                          id={`role-${member.id}`}
                           value={member.role}
                           disabled={busyRole === member.id}
-                          onChange={(e) => handleRoleChange(member, e.target.value as "ADMIN" | "MEMBER")}
-                          className="h-8 rounded-lg border border-border/60 bg-card px-2 text-xs outline-none disabled:opacity-50"
+                          onChange={(event) => handleRoleChange(member, event.target.value as "ADMIN" | "MEMBER")}
+                          className="h-11 min-w-0 flex-1 rounded-lg border border-border/60 bg-card px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary-light/70 disabled:opacity-50 sm:flex-none"
                         >
-                          <option value="MEMBER">Miembro</option>
-                          <option value="ADMIN">Admin</option>
+                          <option value="MEMBER">Empleada o empleado</option>
+                          <option value="ADMIN">Encargada o encargado</option>
                         </select>
-                        <button
+                        <Button
+                          variant="ghost"
+                          className="h-11 shrink-0 px-3 text-sm text-danger"
                           onClick={() => setRemoving(member)}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-danger-light hover:text-danger"
-                          title="Eliminar miembro"
+                          disabled={busyRole === member.id}
+                          aria-label={`Quitar a ${member.name} del equipo`}
                         >
                           {busyRole === member.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                        </button>
-                      </>
+                          Quitar
+                        </Button>
+                      </div>
                     )}
                   </div>
                 </li>
@@ -354,9 +385,9 @@ export function TeamManager({ currentUserId, canManage, workspaceName }: TeamMan
                   <Mail className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold">{inv.email}</p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {inv.role === "ADMIN" ? "Administrador" : "Miembro"} · invitado por {inv.invitedBy} · vence{" "}
+                  <p className="truncate text-base font-semibold">{inv.email}</p>
+                  <p className="truncate text-sm text-muted-foreground">
+                    {roleConfig[inv.role].label} · la envió {inv.invitedBy} · vence el{" "}
                     {new Date(inv.expiresAt).toLocaleDateString("es-AR")}
                   </p>
                 </div>
@@ -391,12 +422,12 @@ export function TeamManager({ currentUserId, canManage, workspaceName }: TeamMan
       {canManage && (
         <div className="flex items-start gap-3 rounded-2xl border border-border/60 bg-muted/30 p-4">
           <Shield className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-          <div className="text-xs text-muted-foreground">
-            <p className="font-semibold text-foreground">Roles de acceso</p>
-            <ul className="mt-1.5 space-y-1">
-              <li><span className="font-medium text-primary">Propietario</span> — control total, no se puede quitar.</li>
-              <li><span className="font-medium text-accent">Administrador</span> — puede gestionar miembros y la configuración.</li>
-              <li><span className="font-medium">Miembro</span> — acceso para operar el día a día.</li>
+          <div className="text-sm leading-6 text-muted-foreground">
+            <p className="font-bold text-foreground">Quién puede hacer qué</p>
+            <ul className="mt-2 space-y-1.5">
+              <li><span className="font-bold text-primary">Dueño</span> — puede todo, incluso anular ventas.</li>
+              <li><span className="font-bold text-accent">Encargada o Encargado</span> — carga productos y gastos, no anula ventas.</li>
+              <li><span className="font-bold">Empleada o Empleado</span> — vende y anota gastos.</li>
             </ul>
           </div>
         </div>
@@ -404,19 +435,37 @@ export function TeamManager({ currentUserId, canManage, workspaceName }: TeamMan
 
       <ConfirmDialog
         open={!!removing}
-        title="Eliminar miembro"
-        description={`¿Seguro que querés quitar a ${removing?.name ?? "este miembro"} de ${workspaceName}? Perderá el acceso al workspace.`}
-        confirmLabel="Eliminar"
+        title="¿Quitar a esta persona del equipo?"
+        description={`Si sacás a ${removing?.name ?? "esta persona"} de ${workspaceName}, va a perder el acceso. Podés invitarla de nuevo cuando quieras.`}
+        confirmLabel="Quitar del equipo"
         onConfirm={handleRemove}
         onCancel={() => setRemoving(null)}
       />
       <ConfirmDialog
         open={!!removingInvite}
         title="Cancelar invitación"
-        description="¿Querés cancelar esta invitación pendiente? La persona ya no podrá aceptar el acceso."
+        description="¿Querés cancelar esta invitación? La persona ya no va a poder aceptar el acceso."
         confirmLabel="Cancelar invitación"
         onConfirm={handleRemoveInvite}
         onCancel={() => setRemovingInvite(null)}
+      />
+      <ConfirmDialog
+        open={Boolean(roleChange)}
+        title="¿Cambiar el rol de esta persona?"
+        description={roleChange
+          ? `Cambiar el rol de ${roleChange.member.name} a ${roleConfig[roleChange.role].label}. ${
+              roleChange.role === "ADMIN"
+                ? "Va a poder cargar productos y gastos, pero no anular ventas."
+                : "Solo va a poder vender y anotar gastos."
+            }`
+          : ""}
+        confirmLabel="Sí, cambiar el rol"
+        onCancel={() => setRoleChange(null)}
+        onConfirm={() => {
+          const change = roleChange;
+          setRoleChange(null);
+          if (change) void performRoleChange(change.member, change.role);
+        }}
       />
     </div>
   );

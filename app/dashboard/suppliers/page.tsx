@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Pagination, ITEMS_PER_PAGE } from "@/components/ui/pagination";
 import { useToast } from "@/components/ui/toast";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { moneyFormatter } from "@/lib/format";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import {
@@ -80,6 +81,7 @@ export default function SuppliersPage() {
   const [showImportModal, setShowImportModal] = useState(false);
   const [showCatalogModal, setShowCatalogModal] = useState(false);
   const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(null);
+  const [supplierToDelete, setSupplierToDelete] = useState<Supplier | null>(null);
   const [catalogItems, setCatalogItems] = useState<{ id: string; productId: string; productName: string; productSku: string; unitPrice: number; minOrderQty: number }[]>([]);
   const [allProducts, setAllProducts] = useState<{ id: string; name: string; sku: string }[]>([]);
   const [newCatalogProduct, setNewCatalogProduct] = useState("");
@@ -234,9 +236,8 @@ export default function SuppliersPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Eliminar este proveedor?")) return;
-    const supplier = suppliers.find((s) => s.id === id);
+  const deleteSupplier = async (supplier: Supplier) => {
+    const id = supplier.id;
     try {
       const res = await fetch(`/api/dashboard/suppliers/${id}`, {
         method: "DELETE",
@@ -252,6 +253,11 @@ export default function SuppliersPage() {
     } catch {
       toast("Error de conexión", "error");
     }
+  };
+
+  const handleDelete = (id: string) => {
+    const supplier = suppliers.find((s) => s.id === id);
+    if (supplier) setSupplierToDelete(supplier);
   };
 
   const restoreSupplier = async (supplier: Supplier) => {
@@ -1307,6 +1313,23 @@ export default function SuppliersPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(supplierToDelete)}
+        title="¿Borrar este proveedor?"
+        description={
+          supplierToDelete
+            ? `Vas a borrar a ${supplierToDelete.name}. Podés restaurarlo desde el aviso que aparece después.`
+            : ""
+        }
+        confirmLabel="Borrar proveedor"
+        onCancel={() => setSupplierToDelete(null)}
+        onConfirm={() => {
+          const supplier = supplierToDelete;
+          setSupplierToDelete(null);
+          if (supplier) deleteSupplier(supplier);
+        }}
+      />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getPrisma } from "@/lib/prisma";
 import { can, permissionError } from "@/lib/permissions";
 import { assertCanWrite, READ_ONLY_ERROR } from "@/lib/subscription";
+import { friendlyError } from "@/lib/friendly-error";
 
 async function getProductAndVerify(id: string, workspaceId: string | null) {
   const prisma = getPrisma();
@@ -60,6 +61,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         ...(body.name !== undefined && { name: body.name }),
         ...(body.sku !== undefined && { sku: body.sku }),
         ...(body.description !== undefined && { description: body.description }),
+        ...(body.imageUrl !== undefined && {
+          imageUrl: typeof body.imageUrl === "string" && body.imageUrl.startsWith("data:image/") ? body.imageUrl : null,
+        }),
         ...(body.currentStock !== undefined && { currentStock: Number(body.currentStock) }),
         ...(body.minStock !== undefined && { minStock: Number(body.minStock) }),
         ...(body.costPrice !== undefined && { costPrice: Number(body.costPrice) }),
@@ -77,9 +81,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     });
   } catch (error: unknown) {
     if (error instanceof Error && error.message.includes("Unique constraint")) {
-      return NextResponse.json({ error: "Ya existe un producto con ese SKU" }, { status: 409 });
+      return NextResponse.json({ error: friendlyError("unique constraint") }, { status: 409 });
     }
-    return NextResponse.json({ error: "Error al actualizar el producto" }, { status: 500 });
+    return NextResponse.json({ error: friendlyError(error, "No se pudo guardar el producto. Intentá de nuevo.") }, { status: 500 });
   }
 }
 

@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { LogOut, Settings, ShieldCheck, Search, BookOpen, MessageSquare, Building2, HelpCircle, Sun, Moon, ChevronDown, Store } from "lucide-react";
+import { LogOut, Settings, ShieldCheck, Search, MessageSquare, Building2, HelpCircle, Sun, Moon, ChevronDown, Store, Type } from "lucide-react";
 import { useTheme } from "next-themes";
 
 type DashboardUser = {
@@ -15,7 +15,22 @@ type DashboardUser = {
 export function UserMenu({ user, isMobile = false }: { user: DashboardUser; isMobile?: boolean }) {
   const { theme, setTheme } = useTheme();
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [textLarge, setTextLarge] = useState(false);
   const userRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const stored = window.localStorage.getItem("ztocky-large-text") === "true";
+    setTextLarge(stored);
+    document.documentElement.classList.toggle("large-text", stored);
+  }, []);
+
+  const toggleTextSize = () => {
+    const next = !textLarge;
+    setTextLarge(next);
+    window.localStorage.setItem("ztocky-large-text", String(next));
+    document.documentElement.classList.toggle("large-text", next);
+    setShowUserMenu(false);
+  };
 
   const initials = user.name
     .split(" ")
@@ -84,18 +99,22 @@ export function UserMenu({ user, isMobile = false }: { user: DashboardUser; isMo
               <Search className="h-4 w-4 text-muted-foreground" />
               Búsqueda global
             </Link>
-            <Link href="/dashboard/guide" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition hover:bg-muted" onClick={() => setShowUserMenu(false)}>
-              <BookOpen className="h-4 w-4 text-muted-foreground" />
-              Guía de uso
-            </Link>
             <Link href="/dashboard/help" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition hover:bg-muted" onClick={() => setShowUserMenu(false)}>
               <HelpCircle className="h-4 w-4 text-muted-foreground" />
               Centro de ayuda
             </Link>
             <Link href="/dashboard/feedback" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition hover:bg-muted" onClick={() => setShowUserMenu(false)}>
               <MessageSquare className="h-4 w-4 text-muted-foreground" />
-              Feedback
+              Reportar un problema
             </Link>
+            <button
+              onClick={toggleTextSize}
+              aria-pressed={textLarge}
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm transition hover:bg-muted"
+            >
+              <Type className="h-4 w-4 text-muted-foreground" />
+              {textLarge ? "Texto normal" : "Texto grande"}
+            </button>
             <button
               onClick={() => { setTheme(theme === "dark" ? "light" : "dark"); setShowUserMenu(false); }}
               className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm transition hover:bg-muted"

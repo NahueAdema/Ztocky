@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "next-themes";
 import { ToastProvider } from "@/components/ui/toast";
+import { TutorialProvider } from "@/components/ui/tutorial";
 import { PwaManager } from "@/components/pwa/pwa-manager";
 import "./globals.css";
 
@@ -56,8 +57,10 @@ export default function RootLayout({
       <body className="min-h-full bg-background text-foreground" suppressHydrationWarning>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           <ToastProvider>
-            {children}
-            <PwaManager />
+            <TutorialProvider>
+              {children}
+              <PwaManager />
+            </TutorialProvider>
           </ToastProvider>
         </ThemeProvider>
       </body>

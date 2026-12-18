@@ -15,6 +15,7 @@ import {
   DropdownMenu,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Loader2,
   UserPlus,
@@ -78,6 +79,7 @@ export function MembersPanel() {
   const [inviting, setInviting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resendingId, setResendingId] = useState<string | null>(null);
+  const [memberToRemove, setMemberToRemove] = useState<Member | null>(null);
 
   useEffect(() => {
     const loadMembers = async () => {
@@ -147,8 +149,7 @@ export function MembersPanel() {
     }
   };
 
-  const handleRemove = async (memberId: string) => {
-    if (!confirm("¿Eliminar este miembro del workspace?")) return;
+  const removeMember = async (memberId: string) => {
     try {
       const res = await fetch(`/api/dashboard/workspace/members/${memberId}`, {
         method: "DELETE",
@@ -157,6 +158,11 @@ export function MembersPanel() {
     } catch {
       // silent
     }
+  };
+
+  const handleRemove = (memberId: string) => {
+    const member = data?.members.find((m) => m.id === memberId);
+    if (member) setMemberToRemove(member);
   };
 
   const handleResend = async (invitationId: string) => {
@@ -191,6 +197,7 @@ export function MembersPanel() {
   }
 
   return (
+    <>
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
         <div>
@@ -321,5 +328,23 @@ export function MembersPanel() {
         ))}
       </CardContent>
     </Card>
+
+    <ConfirmDialog
+      open={Boolean(memberToRemove)}
+      title="¿Quitar a esta persona del equipo?"
+      description={
+        memberToRemove
+          ? `${memberToRemove.name} va a perder el acceso a este negocio. Podés volver a invitarla después.`
+          : ""
+      }
+      confirmLabel="Quitar del equipo"
+      onCancel={() => setMemberToRemove(null)}
+      onConfirm={() => {
+        const id = memberToRemove?.id;
+        setMemberToRemove(null);
+        if (id) removeMember(id);
+      }}
+    />
+    </>
   );
 }

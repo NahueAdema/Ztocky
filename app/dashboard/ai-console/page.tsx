@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Bot,
   Database,
@@ -75,12 +75,24 @@ const QUICK_QUERIES = [
   },
 ];
 
+type AiUsage = { used: number; limit: number | null; remaining: number | null };
+
 export default function AiConsolePage() {
   const [query, setQuery] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [showQuickQueries, setShowQuickQueries] = useState(false);
+  const [usage, setUsage] = useState<AiUsage | null>(null);
+
+  useEffect(() => {
+    fetch("/api/ai/query")
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.usage) setUsage(data.usage);
+      })
+      .catch(() => {});
+  }, []);
 
   const handleQuery = async (q?: string) => {
     const queryText = q || query.trim();
@@ -98,9 +110,11 @@ export default function AiConsolePage() {
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Error al procesar la consulta");
+        if (data.usage) setUsage(data.usage);
         return;
       }
       setResult(data.answer);
+      if (data.usage) setUsage(data.usage);
     } catch {
       setError("Error de conexión con el servidor");
     } finally {
@@ -120,6 +134,22 @@ export default function AiConsolePage() {
         <p className="mt-1 text-sm text-muted-foreground max-w-lg mx-auto">
           Consultá tu inventario en lenguaje natural. Ztocky analiza los datos reales y te responde con recomendaciones concretas.
         </p>
+        <div className="mx-auto mt-4 max-w-2xl rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-900">
+          <p className="font-medium">Función experimental</p>
+          <p className="mt-1 text-amber-800">
+            Por ahora esta consola tiene un límite de consultas diarias por espacio de trabajo. Estamos trabajando para traerte muy pronto la mejor tecnología y un asistente que te facilite la vida todavía más.
+          </p>
+          {usage && usage.limit !== null && (
+            <p className="mt-2 text-xs font-medium text-amber-900">
+              Hoy usaste {usage.used} de {usage.limit} consultas{typeof usage.remaining === "number" ? ` · te quedan ${usage.remaining}` : ""}.
+            </p>
+          )}
+          {usage && usage.limit === null && (
+            <p className="mt-2 text-xs font-medium text-amber-900">
+              Tu espacio tiene consultas ilimitadas.
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Quick queries (collapsible) */}

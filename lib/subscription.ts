@@ -44,6 +44,7 @@ export type PlanLimits = {
   maxProducts: number; // Infinity = sin límite
   maxUsers: number; // Infinity = sin límite
   aiEnabled: boolean;
+  aiMessagesPerDay: number; // Infinity = sin límite, 0 = deshabilitado
   pushEnabled: boolean;
   exportEnabled: boolean;
   suppliersEnabled: boolean;
@@ -54,7 +55,8 @@ export type PlanLimits = {
 const PLAN_LIMITS_DEFAULTS: PlanLimits = {
   maxProducts: Infinity,
   maxUsers: Infinity,
-  aiEnabled: false,
+  aiEnabled: true,
+  aiMessagesPerDay: 7,
   pushEnabled: false,
   exportEnabled: true,
   suppliersEnabled: true,
@@ -79,6 +81,7 @@ export function parseLimits(limits: unknown): PlanLimits {
     maxProducts: numLimit(raw.maxProducts, PLAN_LIMITS_DEFAULTS.maxProducts),
     maxUsers: numLimit(raw.maxUsers, PLAN_LIMITS_DEFAULTS.maxUsers),
     aiEnabled: boolLimit(raw.aiEnabled, PLAN_LIMITS_DEFAULTS.aiEnabled),
+    aiMessagesPerDay: numLimit(raw.aiMessagesPerDay, PLAN_LIMITS_DEFAULTS.aiMessagesPerDay),
     pushEnabled: boolLimit(raw.pushEnabled, PLAN_LIMITS_DEFAULTS.pushEnabled),
     exportEnabled: boolLimit(raw.exportEnabled, PLAN_LIMITS_DEFAULTS.exportEnabled),
     suppliersEnabled: boolLimit(raw.suppliersEnabled, PLAN_LIMITS_DEFAULTS.suppliersEnabled),
@@ -196,6 +199,7 @@ const UNLIMITED_STATE: PlanLimits = {
   maxProducts: Infinity,
   maxUsers: Infinity,
   aiEnabled: true,
+  aiMessagesPerDay: Infinity,
   pushEnabled: true,
   exportEnabled: true,
   suppliersEnabled: true,

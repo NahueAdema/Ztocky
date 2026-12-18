@@ -86,6 +86,21 @@ model PushSubscription {
   @@map("push_subscriptions")
 }
 
+model AiUsage {
+  id          String   @id @default(cuid())
+  workspaceId String   @map("workspace_id")
+  date        String
+  count       Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, date])
+  @@index([workspaceId])
+  @@map("ai_usage")
+}
+
 model Workspace {
   id   String @id @default(cuid())
   name String
@@ -109,6 +124,7 @@ model Workspace {
   expenses      Expense[]
   monthlyCloses MonthlyClose[]
   subscription  Subscription?
+  aiUsages      AiUsage[]
 
   @@map("workspaces")
 }
@@ -285,6 +301,7 @@ model Product {
   name         String
   sku          String  @unique
   description  String?
+  imageUrl     String?
   currentStock Int     @default(0)
   minStock     Int     @default(10)
   costPrice    Decimal @map("cost_price")

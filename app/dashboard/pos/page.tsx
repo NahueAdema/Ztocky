@@ -466,6 +466,7 @@ export default function POSPage() {
         closingAmount={closingAmount}
         setClosingAmount={setClosingAmount}
         register={register}
+        cartCount={cart.length}
         onOpenRegister={handleOpenRegister}
         onCloseRegister={handleCloseRegister}
       />

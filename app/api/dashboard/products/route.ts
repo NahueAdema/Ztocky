@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getPrisma } from "@/lib/prisma";
 import { assertCanWrite, READ_ONLY_ERROR } from "@/lib/subscription";
+import { generateProductSku } from "@/lib/product-sku";
+import { friendlyError } from "@/lib/friendly-error";
 
 export async function GET(request: NextRequest) {
   const user = await getCurrentUser();
@@ -60,6 +62,7 @@ export async function GET(request: NextRequest) {
         name: p.name,
         sku: p.sku,
         description: p.description,
+        imageUrl: p.imageUrl,
         currentStock: p.currentStock,
         minStock: p.minStock,
         costPrice: Number(p.costPrice),
@@ -90,24 +93,33 @@ export async function POST(request: NextRequest) {
   }
 
   const body = await request.json();
-  const { name, sku, description, currentStock, minStock, costPrice, sellingPrice, category, isActive, supplierId, catalogUnitPrice, catalogMinQty } = body;
+  const { name, sku, description, imageUrl, currentStock, minStock, costPrice, sellingPrice, category, isActive, supplierId, catalogUnitPrice, catalogMinQty } = body;
 
-  if (!name || !sku) {
-    return NextResponse.json({ error: "Nombre y SKU son obligatorios" }, { status: 400 });
+  if (!name || !String(name).trim()) {
+    return NextResponse.json({ error: "Poné un nombre para el producto" }, { status: 400 });
   }
+
+  const numberOr = (value: unknown, fallback: number) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  };
+
+  // Ztocky genera el código interno: el comerciante no necesita inventar un SKU.
+  const finalSku = sku ? String(sku).trim() : generateProductSku(user.workspaceId);
 
   const prisma = getPrisma();
 
   try {
     const product = await prisma.product.create({
       data: {
-        name,
-        sku,
+        name: String(name).trim(),
+        sku: finalSku,
         description: description ?? null,
-        currentStock: Number(currentStock) ?? 0,
-        minStock: Number(minStock) ?? 10,
-        costPrice: Number(costPrice) ?? 0,
-        sellingPrice: Number(sellingPrice) ?? 0,
+        imageUrl: typeof imageUrl === "string" && imageUrl.startsWith("data:image/") ? imageUrl : null,
+        currentStock: numberOr(currentStock, 0),
+        minStock: numberOr(minStock, 10),
+        costPrice: numberOr(costPrice, 0),
+        sellingPrice: numberOr(sellingPrice, 0),
         category: category ?? null,
         isActive: isActive !== false,
         workspaceId: user.workspaceId,
@@ -138,8 +150,8 @@ export async function POST(request: NextRequest) {
     }, { status: 201 });
   } catch (error: unknown) {
     if (error instanceof Error && error.message.includes("Unique constraint")) {
-      return NextResponse.json({ error: "Ya existe un producto con ese SKU" }, { status: 409 });
+      return NextResponse.json({ error: friendlyError("unique constraint") }, { status: 409 });
     }
-    return NextResponse.json({ error: "Error al crear el producto" }, { status: 500 });
+    return NextResponse.json({ error: friendlyError(error, "No se pudo crear el producto. Intentá de nuevo.") }, { status: 500 });
   }
 }

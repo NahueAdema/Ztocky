@@ -23,6 +23,7 @@ import {
   X,
   Bell,
   Settings,
+  Store,
   Users,
   ChevronDown,
 } from "lucide-react";
@@ -33,41 +34,43 @@ const sections = [
   {
     label: "Resumen",
     items: [
-      { href: "/dashboard", label: "Resumen", icon: Gauge },
+      { href: "/dashboard", label: "Inicio", icon: Gauge },
       { href: "/dashboard/alerts", label: "Alertas", icon: Siren },
     ],
   },
   {
     label: "Vender",
     items: [
-      { href: "/dashboard/pos", label: "Punto de Venta", icon: Wallet },
+      { href: "/dashboard/pos", label: "Vender", icon: Wallet },
       { href: "/dashboard/sales", label: "Ventas", icon: ShoppingCart },
       { href: "/dashboard/customers", label: "Clientes", icon: Users },
       { href: "/dashboard/returns", label: "Devoluciones", icon: Undo2 },
     ],
   },
   {
-    label: "Administrar",
+    label: "Mi negocio",
     items: [
-      { href: "/dashboard/products", label: "Productos", icon: Boxes },
+      { href: "/dashboard/products", label: "Mi stock", icon: Boxes },
       { href: "/dashboard/expenses", label: "Gastos", icon: ReceiptText },
       { href: "/dashboard/finanzas", label: "Finanzas", icon: Landmark },
+      { href: "/dashboard/my-business", label: "Datos del negocio", icon: Store },
+      { href: "/dashboard/team", label: "Mi equipo", icon: Users },
     ],
   },
   {
     label: "Comprar",
     items: [
-      { href: "/dashboard/purchase-orders", label: "Órdenes", icon: ClipboardList },
+      { href: "/dashboard/purchase-orders", label: "Compras", icon: ClipboardList },
       { href: "/dashboard/suppliers", label: "Proveedores", icon: Factory },
-      { href: "/dashboard/supplier-notifications", label: "Notif. Proveedores", icon: Bell },
+      { href: "/dashboard/supplier-notifications", label: "Avisos de proveedores", icon: Bell },
     ],
   },
 ];
 
 const tools = [
+  { href: "/dashboard/ai-console", label: "Consola IA", icon: Bot },
   { href: "/dashboard/scan", label: "Escanear", icon: ScanLine },
   { href: "/dashboard/simulator", label: "Simulador", icon: ChartNoAxesCombined },
-  { href: "/dashboard/ai-console", label: "Consola IA", icon: Bot },
 ];
 
 function SidebarContent({
@@ -105,7 +108,7 @@ function SidebarContent({
       <nav className="flex-1 overflow-y-auto p-2 mt-2 space-y-3">
         {sections.map((section) => (
           <div key={section.label}>
-            <p className="mb-1 px-2 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60">
+            <p className="mb-1 px-2 pt-1 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground/70">
               {section.label}
             </p>
             <div className="space-y-[1px]">
@@ -121,7 +124,7 @@ function SidebarContent({
                     href={item.href}
                     onClick={onNavigate}
                     className={cn(
-                      "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-all relative",
+                      "flex h-11 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-all relative",
                       isActive
                         ? "bg-primary/10 text-primary"
                         : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
@@ -148,7 +151,7 @@ function SidebarContent({
         <div>
           <button
             onClick={() => setToolsOpen((o) => !o)}
-            className="mb-1 flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 transition-colors hover:text-foreground"
+            className="mb-1 flex h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground/70 transition-colors hover:text-foreground"
           >
             <ChevronDown
               className={cn(
@@ -169,7 +172,7 @@ function SidebarContent({
                     href={item.href}
                     onClick={onNavigate}
                     className={cn(
-                      "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-all relative",
+                      "flex h-11 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-all relative",
                       isActive
                         ? "bg-primary/10 text-primary"
                         : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
@@ -196,7 +199,7 @@ function SidebarContent({
           href="/dashboard/settings"
           onClick={onNavigate}
           className={cn(
-            "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors",
+            "flex h-11 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors",
             pathname === "/dashboard/settings"
               ? "bg-primary/10 text-primary"
               : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
@@ -208,7 +211,7 @@ function SidebarContent({
         <form action="/api/auth/logout" method="post">
           <button
             type="submit"
-            className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger"
+            className="flex h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger"
           >
             <LogOut className="h-4 w-4 shrink-0" />
             Cerrar sesión
@@ -296,3 +299,4 @@ export function Sidebar() {
     </>
   );
 }
+

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { SimpleToggle } from "@/components/ui/simple-toggle";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
 import { Plus, Pencil, Trash2, Play, BellRing, Mail, Bell, Smartphone } from "lucide-react";
 
@@ -64,6 +65,7 @@ export function RulesManager() {
   const [creating, setCreating] = useState(false);
   const [running, setRunning] = useState(false);
   const [runMessage, setRunMessage] = useState<string | null>(null);
+  const [ruleToDelete, setRuleToDelete] = useState<Rule | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -112,8 +114,7 @@ export function RulesManager() {
     load();
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm("¿Eliminar esta regla?")) return;
+  const deleteRule = async (id: string) => {
     await fetch("/api/dashboard/rules", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
@@ -122,7 +123,13 @@ export function RulesManager() {
     load();
   };
 
+  const handleDelete = (id: string) => {
+    const rule = rules.find((r) => r.id === id);
+    if (rule) setRuleToDelete(rule);
+  };
+
   return (
+    <>
     <Card className="card-hover border-border/60">
       <CardContent className="p-4 sm:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -188,6 +195,24 @@ export function RulesManager() {
         )}
       </CardContent>
     </Card>
+
+    <ConfirmDialog
+      open={Boolean(ruleToDelete)}
+      title="¿Borrar esta regla?"
+      description={
+        ruleToDelete
+          ? `Vas a borrar "${ruleToDelete.name}". Ztocky va a dejar de avisarte esas cosas.`
+          : ""
+      }
+      confirmLabel="Borrar regla"
+      onCancel={() => setRuleToDelete(null)}
+      onConfirm={() => {
+        const id = ruleToDelete?.id;
+        setRuleToDelete(null);
+        if (id) deleteRule(id);
+      }}
+    />
+    </>
   );
 }
 

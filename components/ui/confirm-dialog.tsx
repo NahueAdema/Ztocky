@@ -50,11 +50,12 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/55 p-4 backdrop-blur-sm sm:items-center animate-overlay"
       onClick={onCancel}
       role="dialog"
       aria-modal="true"
-      aria-label={title}
+      aria-labelledby="confirm-dialog-title"
+      aria-describedby="confirm-dialog-description"
     >
       <div
         className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-2xl"
@@ -65,22 +66,22 @@ export function ConfirmDialog({
             <AlertTriangle className="h-5 w-5 text-warning" />
           </div>
           <div className="min-w-0 flex-1">
-            <h3 className="text-base font-bold text-foreground">{title}</h3>
-            <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+            <h3 id="confirm-dialog-title" className="text-lg font-bold text-foreground">{title}</h3>
+            <p id="confirm-dialog-description" className="mt-1 text-sm leading-6 text-muted-foreground">{description}</p>
           </div>
         </div>
         <div className="mt-5 flex justify-end gap-2">
           <button
             ref={cancelRef}
             onClick={onCancel}
-            className="inline-flex h-9 items-center justify-center rounded-xl border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+            className="inline-flex h-11 items-center justify-center rounded-xl border border-border bg-card px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
           >
             {cancelLabel}
           </button>
           <button
             onClick={onConfirm}
             className={cn(
-              "inline-flex h-9 items-center justify-center rounded-xl px-4 text-sm font-bold transition-colors",
+              "inline-flex h-11 items-center justify-center rounded-xl px-4 text-sm font-bold transition-colors",
               variantClasses[variant],
             )}
           >
