@@ -2,11 +2,23 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { TutorialTip } from "@/components/ui/tutorial";
+import { useToast } from "@/components/ui/toast";
+import { TrendBars } from "@/components/finance/trend-bars";
+import { QuickExpenseModal } from "@/components/expenses/quick-expense-modal";
+import {
+  expenseConfirmation, removeExpense, saveExpense, type ExpenseDraft,
+} from "@/lib/expense-client";
+import {
+  EXPENSE_CATEGORY_LABELS, EXPENSE_PAYMENT_LABELS,
+} from "@/lib/expense-categories";
+import { friendlyError } from "@/lib/friendly-error";
 import { moneyFormatter } from "@/lib/format";
 import {
-  TrendingUp, TrendingDown, Wallet, BarChart3, ReceiptText, ShoppingCart,
-  Percent, ArrowUpRight, ArrowDownRight, Landmark, CreditCard, MoveRight, Lock,
+  ArrowDownRight, ArrowUpRight, CalendarDays, CreditCard, Landmark,
+  Lock, Plus, ReceiptText, ShoppingBasket, Wallet,
 } from "lucide-react";
 
 type FinanceOverview = {
@@ -39,58 +51,51 @@ type FinanzasRes = {
   trend: TrendPoint[];
 };
 
-const PAYMENT_LABELS: Record<string, string> = {
+const SALE_PAYMENT_LABELS: Record<string, string> = {
   CASH: "Efectivo",
   CARD: "Tarjeta",
   TRANSFER: "Transferencia",
   ACCOUNT: "Cuenta corriente",
 };
 
-const CATEGORY_LABELS: Record<string, string> = {
-  RENT: "Alquiler",
-  PAYROLL: "Sueldos",
-  SERVICES: "Servicios",
-  SUPPLIES: "Insumos",
-  MARKETING: "Marketing",
-  TRANSPORT: "Transporte",
-  TAXES: "Impuestos",
-  OTHER: "Otros",
-};
-
-const EXPENSE_PAYMENT_LABELS: Record<string, string> = {
-  CASH: "Efectivo",
-  CARD: "Tarjeta",
-  TRANSFER: "Transferencia",
-  OTHER: "Otro",
-};
-
 function currentMonth() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
 function monthLabel(month: string) {
-  const [y, m] = month.split("-").map(Number);
-  const d = new Date(y, m - 1, 1);
-  return d.toLocaleDateString("es-AR", { month: "long", year: "numeric" });
+  const [year, number] = month.split("-").map(Number);
+  return new Date(year, number - 1, 1).toLocaleDateString("es-AR", { month: "long", year: "numeric" });
+}
+
+function varianceText(value: number | null) {
+  if (value == null || !Number.isFinite(value)) return null;
+  const amount = Math.abs(value).toFixed(1).replace(/\.0$/, "");
+  return `${value >= 0 ? "Subió" : "Bajó"} ${amount}% vs. el mes pasado`;
 }
 
 export default function FinanzasPage() {
+  const { toast } = useToast();
   const [month, setMonth] = useState(currentMonth());
   const [data, setData] = useState<FinanzasRes | null>(null);
-  const [_loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [showExpenseModal, setShowExpenseModal] = useState(false);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch(`/api/dashboard/finanzas?month=${month}`);
-      if (res.ok) setData(await res.json());
+      if (res.ok) {
+        setData(await res.json());
+      } else {
+        toast("No se pudo traer el resumen. Intentá de nuevo.", "error");
+      }
     } catch {
-      // silent
+      toast(friendlyError("error de conexión"), "error");
     } finally {
       setLoading(false);
     }
-  }, [month]);
+  }, [month, toast]);
 
   useEffect(() => {
     fetchData();
@@ -99,313 +104,327 @@ export default function FinanzasPage() {
   const current = data?.current;
   const previous = data?.previous;
 
-  const pct = (cur: number, prev: number) => {
-    if (!prev) return null;
-    return ((cur - prev) / Math.abs(prev)) * 100;
+  const pct = (value: number, previousValue: number) => {
+    if (!previousValue) return null;
+    return ((value - previousValue) / Math.abs(previousValue)) * 100;
   };
 
   const revenueVar = pct(current?.revenue ?? 0, previous?.revenue ?? 0);
-  const expenseVar = pct(current?.expensesTotal ?? 0, previous?.expensesTotal ?? 0);
+  const expensesVar = pct(current?.expensesTotal ?? 0, previous?.expensesTotal ?? 0);
   const profitVar = pct(current?.netProfit ?? 0, previous?.netProfit ?? 0);
+
+  const handleExpense = async (draft: ExpenseDraft) => {
+    const id = await saveExpense(draft);
+    if (draft.date.slice(0, 7) !== month) setMonth(draft.date.slice(0, 7));
+    await fetchData();
+    toast(expenseConfirmation(draft), "success", {
+      label: "Deshacer",
+      onClick: () => {
+        void removeExpense(id)
+          .then(() => {
+            toast("Sacé ese gasto.", "success");
+            void fetchData();
+          })
+          .catch((error) => toast(friendlyError(error), "error"));
+      },
+    });
+    return id;
+  };
+
+  const isEmpty = current && current.revenue === 0 && current.expensesTotal === 0;
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="page-title text-3xl font-bold tracking-tight">Panel financiero</h1>
-          <p className="text-sm text-muted-foreground">
-            Visión unificada de ingresos, egresos y ganancia del negocio por mes.
+          <h1 className="page-title text-3xl font-bold tracking-tight">Cómo va mi negocio</h1>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
+            Tres números y una explicación. Sin contabilidad.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <input
-            type="month"
-            value={month}
-            onChange={(e) => e.target.value && setMonth(e.target.value)}
-            className="h-10 rounded-lg border border-border bg-card px-3 text-sm outline-none focus:border-primary"
-          />
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
+            Mes
+            <input
+              type="month"
+              value={month}
+              onChange={(event) => event.target.value && setMonth(event.target.value)}
+              className="h-10 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary-light/70"
+            />
+          </label>
           <Link
             href="/dashboard/expenses"
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium text-foreground transition hover:bg-muted/60"
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium transition hover:bg-muted/60"
           >
-            <ReceiptText className="h-4 w-4" />
-            Ver gastos
+            <ReceiptText className="h-4 w-4" aria-hidden /> Ver gastos
           </Link>
+          <Button
+            className="h-12 px-5 text-base"
+            onClick={() => setShowExpenseModal(true)}
+            disabled={data?.closed}
+            title={data?.closed ? "Este mes está cerrado" : ""}
+          >
+            <Plus className="h-5 w-5" /> Anotar gasto
+          </Button>
         </div>
       </div>
 
       {data?.closed && (
-        <div className="flex items-center gap-2 rounded-xl border border-warning/20 bg-warning-light/40 p-3 text-sm">
-          <Lock className="h-4 w-4 text-warning" />
+        <div className="flex items-start gap-3 rounded-xl border border-warning/25 bg-warning-light/50 p-4 text-sm leading-6">
+          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
           <span>
-            {monthLabel(month)} está <strong>cerrado</strong> (inmutable).
+            <strong className="capitalize">{monthLabel(month)}</strong> está cerrado. Lo que ves es el resumen guardado; ya no se puede cambiar.
           </span>
         </div>
       )}
 
-      {/* ── Métricas clave ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <MetricCard
-          icon={TrendingUp}
-          tone="success"
-          label={`Ingresos - ${monthLabel(month)}`}
-          value={current?.revenue ?? 0}
-          variance={revenueVar}
-        />
-        <MetricCard
-          icon={TrendingDown}
-          tone="warning"
-          label="Egresos totales"
-          value={current?.expensesTotal ?? 0}
-          variance={expenseVar}
-        />
-        <MetricCard
-          icon={BarChart3}
-          tone={current && current.netProfit < 0 ? "danger" : "success"}
-          label="Ganancia neta"
-          value={current?.netProfit ?? 0}
-          variance={profitVar}
-        />
-        <MetricCard
-          icon={Percent}
-          tone="default"
-          label="Margen sobre venta"
-          value={current?.margin ?? 0}
-          isPercent
-        />
-      </div>
+      <TutorialTip step="finance-intro" title="Esto se lee rápido">
+       <strong>Entró</strong> es lo que cobraste, <strong>Salió</strong> lo que gastaste y <strong>Quedó</strong> la diferencia. Abajo ves a dónde fue tu dinero.
+      </TutorialTip>
 
-      {/* ── Desglose: métodos de pago + ticket promedio ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      {loading && !data ? (
         <Card className="card-hover">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <ShoppingCart className="h-4 w-4 text-primary" />
-              Cobros por método
-            </CardTitle>
-            <CardDescription>
-              {current?.transactionCount ?? 0} ventas · Ticket promedio {current ? moneyFormatter.format(current.averageTicket) : "$0"}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {current && current.revenue > 0 ? (
-              Object.entries(current.revenueByMethod)
-                .sort((a, b) => b[1] - a[1])
-                .map(([method, amount]) => {
-                  const total = current.revenue || 1;
-                  const p = (amount / total) * 100;
-                  return (
-                    <div key={method}>
-                      <div className="flex items-center justify-between text-sm">
-                        <span className="flex items-center gap-2">
-                          <MethodIcon method={method} />
-                          {PAYMENT_LABELS[method] ?? method}
-                        </span>
-                        <span className="font-medium">{moneyFormatter.format(amount)}</span>
-                      </div>
-                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                        <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, p)}%` }} />
-                      </div>
-                    </div>
-                  );
-                })
-            ) : (
-              <p className="text-sm text-muted-foreground py-6 text-center">Sin ventas este mes.</p>
-            )}
-          </CardContent>
+          <CardContent className="py-16 text-center text-sm text-muted-foreground">Trayendo tus números...</CardContent>
         </Card>
-
-        {/* ── Egresos por categoría ── */}
-        <Card className="card-hover">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Wallet className="h-4 w-4 text-primary" />
-              Egresos por categoría
-            </CardTitle>
-            <CardDescription>Gastos manuales + compras: {current ? moneyFormatter.format(current.expensesTotal) : "$0"}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {current &&
-            (Object.keys(current.expensesByCategory).length > 0 || current.purchasesTotal > 0) ? (
-              <>
-                {Object.entries(current.expensesByCategory)
-                  .sort((a, b) => b[1] - a[1])
-                  .map(([cat, amount]) => {
-                    const total = current.expensesTotal || 1;
-                    const p = (amount / total) * 100;
-                    return (
-                      <div key={cat}>
-                        <div className="flex items-center justify-between text-sm">
-                          <span>{CATEGORY_LABELS[cat] ?? cat}</span>
-                          <span className="font-medium">{moneyFormatter.format(amount)}</span>
-                        </div>
-                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                          <div className="h-full rounded-full bg-amber-500" style={{ width: `${Math.min(100, p)}%` }} />
-                        </div>
-                      </div>
-                    );
-                  })}
-                {current.purchasesTotal > 0 && (
-                  <div>
-                    <div className="flex items-center justify-between text-sm">
-                      <span>Compras a proveedores</span>
-                      <span className="font-medium">{moneyFormatter.format(current.purchasesTotal)}</span>
-                    </div>
-                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                      <div
-                        className="h-full rounded-full bg-amber-500"
-                        style={{ width: `${Math.min(100, (current.purchasesTotal / (current.expensesTotal || 1)) * 100)}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
-              </>
-            ) : (
-              <p className="text-sm text-muted-foreground py-6 text-center">Sin egresos este mes.</p>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* ── Egresos por método de pago ── */}
-        <Card className="card-hover">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <CreditCard className="h-4 w-4 text-primary" />
-              Gastos por método
-            </CardTitle>
-            <CardDescription>
-              Manuales: {current ? moneyFormatter.format(current.manualTotal) : "$0"}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {current && Object.keys(current.expensesByPayment).length > 0 ? (
-              Object.entries(current.expensesByPayment)
-                .sort((a, b) => b[1] - a[1])
-                .map(([method, amount]) => {
-                  const total = current.manualTotal || 1;
-                  const p = (amount / total) * 100;
-                  return (
-                    <div key={method}>
-                      <div className="flex items-center justify-between text-sm">
-                        <span>{EXPENSE_PAYMENT_LABELS[method] ?? method}</span>
-                        <span className="font-medium">{moneyFormatter.format(amount)}</span>
-                      </div>
-                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                        <div className="h-full rounded-full bg-sky-500" style={{ width: `${Math.min(100, p)}%` }} />
-                      </div>
-                    </div>
-                  );
-                })
-            ) : (
-              <p className="text-sm text-muted-foreground py-6 text-center">Sin gastos manuales este mes.</p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* ── Tendencia 6 meses ── */}
-      <Card className="card-hover">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <BarChart3 className="h-4 w-4 text-primary" />
-            Tendencia de 6 meses
-          </CardTitle>
-          <CardDescription>Ingresos vs. egresos por mes.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {!data || data.trend.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-8 text-center">Sin datos para mostrar.</p>
-          ) : (
-            <div className="space-y-4">
-              <div className="flex items-end gap-2 h-40">
-                {data.trend.map((point, i) => {
-                  const max = Math.max(...data.trend.map((t) => Math.max(t.revenue, t.expenses)), 1);
-                  const isLast = i === data.trend.length - 1;
-                  const d = new Date(point.month + "-01");
-                  const label = d.toLocaleDateString("es-AR", { month: "short" });
-                  return (
-                    <div key={point.month} className="flex-1 flex flex-col items-center gap-1">
-                      <div className="w-full flex flex-col items-center justify-end gap-0.5 h-32">
-                        <div
-                          className={`w-3/5 rounded-t-md ${isLast ? "bg-primary" : "bg-primary/40"}`}
-                          style={{ height: point.revenue > 0 ? `${Math.max((point.revenue / max) * 50, 3)}%` : "3px" }}
-                          title={`Ingresos: ${moneyFormatter.format(point.revenue)}`}
-                        />
-                        <div
-                          className={`w-3/5 rounded-b-md ${isLast ? "bg-destructive/70" : "bg-destructive/40"}`}
-                          style={{ height: point.expenses > 0 ? `${Math.max((point.expenses / max) * 50, 3)}%` : "3px" }}
-                          title={`Egresos: ${moneyFormatter.format(point.expenses)}`}
-                        />
-                      </div>
-                      <span className={`text-[10px] font-medium ${isLast ? "text-primary" : "text-muted-foreground"}`}>
-                        {label}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="flex items-center gap-4 text-xs text-muted-foreground border-t border-border pt-3">
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-primary" /> Ingresos
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-destructive/70" /> Egresos
-                </span>
-              </div>
-            </div>
+      ) : (
+        <>
+          {isEmpty && (
+            <Card className="card-hover border-primary/25 bg-primary-light/30">
+              <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-base font-bold text-primary-dark">Todavía no hay movimientos este mes</p>
+                  <p className="mt-1 text-sm leading-6 text-foreground/80">
+                    Registrá una venta o anotá un gasto para empezar a ver cómo va tu negocio.
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  <Link
+                    href="/dashboard/pos"
+                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium transition hover:bg-muted/60"
+                  >
+                    <ShoppingBasket className="h-4 w-4" aria-hidden /> Ir a vender
+                  </Link>
+                  <Button onClick={() => setShowExpenseModal(true)} disabled={data?.closed}>
+                    <Plus className="h-4 w-4" /> Anotar gasto
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
           )}
-        </CardContent>
-      </Card>
+
+          <section className="grid grid-cols-1 gap-4 md:grid-cols-3" aria-label="Resumen del mes">
+            <BigNumber
+              label="Entró"
+              note="Lo que cobraste por tus ventas."
+              value={current?.revenue ?? 0}
+              variance={revenueVar}
+            />
+            <BigNumber
+              label="Salió"
+              note="Gastos anotados y compras a proveedores."
+              value={current?.expensesTotal ?? 0}
+              variance={expensesVar}
+              positiveIsGood={false}
+            />
+            <BigNumber
+              label="Quedó"
+              note="Lo que vendiste menos lo que gastaste."
+              value={current?.netProfit ?? 0}
+              variance={profitVar}
+            />
+          </section>
+
+          <div className="flex flex-wrap items-center gap-x-8 gap-y-2 rounded-xl border border-border bg-card px-4 py-3 text-sm">
+            <span className="text-muted-foreground">
+              Ganancia por cada $100 vendidos: <strong className="text-base text-foreground">{(current?.margin ?? 0).toFixed(1)}%</strong>
+            </span>
+            <span className="text-muted-foreground">
+              Venta promedio: <strong className="text-base text-foreground">{moneyFormatter.format(current?.averageTicket ?? 0)}</strong>
+            </span>
+          </div>
+
+          <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <Card className="card-hover lg:col-span-2">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10">
+                    <Wallet className="h-5 w-5 text-primary" aria-hidden />
+                  </span>
+                  ¿A dónde fue tu dinero?
+                </CardTitle>
+                <CardDescription className="text-sm">Cada gasto, con su nombre y su número.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {current && (Object.keys(current.expensesByCategory).length > 0 || current.purchasesTotal > 0) ? (
+                  <>
+                    {Object.entries(current.expensesByCategory)
+                      .sort((a, b) => b[1] - a[1])
+                      .map(([category, amount]) => {
+                        const percent = (amount / (current.expensesTotal || 1)) * 100;
+                        return (
+                          <div key={category}>
+                            <div className="flex items-center justify-between gap-3 text-sm">
+                              <span className="font-medium">{EXPENSE_CATEGORY_LABELS[category] ?? category}</span>
+                              <span className="shrink-0 font-bold">{moneyFormatter.format(amount)}</span>
+                            </div>
+                            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-muted">
+                              <div className="h-full rounded-full bg-amber-500" style={{ width: `${Math.min(100, percent)}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    {current.purchasesTotal > 0 && (
+                      <div>
+                        <div className="flex items-center justify-between gap-3 text-sm">
+                          <span className="font-medium">Compras a proveedores</span>
+                          <span className="shrink-0 font-bold">{moneyFormatter.format(current.purchasesTotal)}</span>
+                        </div>
+                        <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-muted">
+                          <div
+                            className="h-full rounded-full bg-amber-500"
+                            style={{ width: `${Math.min(100, (current.purchasesTotal / (current.expensesTotal || 1)) * 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p className="py-8 text-center text-sm text-muted-foreground">
+                    Todavía no hay gastos anotados este mes.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="card-hover">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10">
+                    <Landmark className="h-5 w-5 text-primary" aria-hidden />
+                  </span>
+                  ¿Cómo te pagaron?
+                </CardTitle>
+                <CardDescription className="text-sm">
+                  {current?.transactionCount ?? 0} venta{current?.transactionCount === 1 ? "" : "s"} este mes.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {current && current.revenue > 0 ? (
+                  Object.entries(current.revenueByMethod)
+                    .sort((a, b) => b[1] - a[1])
+                    .map(([method, amount]) => {
+                      const percent = (amount / (current.revenue || 1)) * 100;
+                      return (
+                        <div key={method}>
+                          <div className="flex items-center justify-between gap-3 text-sm">
+                            <span className="flex items-center gap-2 font-medium">
+                              <MethodIcon method={method} />
+                              {SALE_PAYMENT_LABELS[method] ?? method}
+                            </span>
+                            <span className="shrink-0 font-bold">{moneyFormatter.format(amount)}</span>
+                          </div>
+                          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-muted">
+                            <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, percent)}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })
+                ) : (
+                  <p className="py-8 text-center text-sm text-muted-foreground">Todavía no te pagaron este mes.</p>
+                )}
+              </CardContent>
+            </Card>
+          </section>
+
+          <Card className="card-hover">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10">
+                  <CalendarDays className="h-5 w-5 text-primary" aria-hidden />
+                </span>
+                Entró y salió en los últimos 6 meses
+              </CardTitle>
+              <CardDescription className="text-sm">Los valores están escritos en cada barra.</CardDescription>
+            </CardHeader>
+            <CardContent><TrendBars points={data?.trend ?? []} /></CardContent>
+          </Card>
+
+          {current && Object.keys(current.expensesByPayment).length > 0 && (
+            <Card className="card-hover">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10">
+                    <CreditCard className="h-5 w-5 text-primary" aria-hidden />
+                  </span>
+                  ¿Cómo pagaste los gastos?
+                </CardTitle>
+                <CardDescription className="text-sm">Solo los gastos que anotaste a mano.</CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-4 sm:grid-cols-3">
+                {Object.entries(current.expensesByPayment)
+                  .sort((a, b) => b[1] - a[1])
+                  .map(([method, amount]) => (
+                    <div key={method} className="rounded-xl border border-border p-4">
+                      <p className="text-sm font-medium text-muted-foreground">
+                        {EXPENSE_PAYMENT_LABELS[method] ?? method}
+                      </p>
+                      <p className="mt-1 text-xl font-bold">{moneyFormatter.format(amount)}</p>
+                    </div>
+                  ))}
+              </CardContent>
+            </Card>
+          )}
+
+        </>
+      )}
+
+      <QuickExpenseModal
+        open={showExpenseModal}
+        onClose={() => setShowExpenseModal(false)}
+        onSubmit={handleExpense}
+        defaultMonth={month}
+      />
     </div>
   );
 }
 
 function MethodIcon({ method }: { method: string }) {
-  const cls = "h-4 w-4";
-  if (method === "CASH") return <Wallet className={`${cls} text-emerald-600`} />;
-  if (method === "CARD") return <CreditCard className={`${cls} text-sky-600`} />;
-  if (method === "TRANSFER") return <Landmark className={`${cls} text-indigo-600`} />;
-  return <MoveRight className={`${cls} text-muted-foreground`} />;
+  if (method === "CASH") return <Wallet className="h-4 w-4 text-success" aria-hidden />;
+  if (method === "CARD") return <CreditCard className="h-4 w-4 text-primary" aria-hidden />;
+  if (method === "TRANSFER") return <Landmark className="h-4 w-4 text-primary" aria-hidden />;
+  return <ReceiptText className="h-4 w-4 text-muted-foreground" aria-hidden />;
 }
 
-function MetricCard({
-  icon: Icon,
+function BigNumber({
   label,
+  note,
   value,
-  tone = "default",
   variance,
-  isPercent = false,
+  positiveIsGood = true,
 }: {
-  icon: React.ElementType;
   label: string;
+  note: string;
   value: number;
-  tone?: "default" | "success" | "warning" | "danger";
   variance?: number | null;
-  isPercent?: boolean;
+  positiveIsGood?: boolean;
 }) {
-  const toneColor = {
-    default: "text-foreground",
-    success: "text-emerald-600",
-    warning: "text-amber-600",
-    danger: "text-destructive",
-  }[tone];
+  const text = varianceText(variance ?? null);
+  const good = variance != null && (variance >= 0) === positiveIsGood;
 
   return (
     <Card className="card-hover">
-      <CardContent className="pt-5">
-        <div className="flex items-center justify-between">
-          <p className="text-xs text-muted-foreground">{label}</p>
-          <div className={`flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 ${toneColor}`}>
-            <Icon className="h-4 w-4" />
-          </div>
-        </div>
-        <p className={`mt-2 text-2xl font-bold ${toneColor}`}>
-          {isPercent ? `${value.toFixed(1)}%` : moneyFormatter.format(value)}
+      <CardContent className="p-5 sm:p-6">
+        <p className="text-base font-semibold text-foreground">{label}</p>
+        <p className="mt-2 break-words text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+          {moneyFormatter.format(value)}
         </p>
-        {variance != null && (
-          <p className={`mt-1 text-xs ${variance >= 0 ? "text-emerald-600" : "text-destructive"}`}>
-            {variance >= 0 ? <ArrowUpRight className="h-3 w-3 inline" /> : <ArrowDownRight className="h-3 w-3 inline" />}
-            {" "}{variance.toFixed(1)}% vs. mes anterior
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">{note}</p>
+        {text && (
+          <p className={`mt-3 flex items-center gap-1.5 text-sm font-semibold ${good ? "text-success" : "text-danger"}`}>
+            {variance != null && (variance >= 0
+              ? <ArrowUpRight className="h-4 w-4" aria-hidden />
+              : <ArrowDownRight className="h-4 w-4" aria-hidden />)}
+            {text}
           </p>
         )}
       </CardContent>
