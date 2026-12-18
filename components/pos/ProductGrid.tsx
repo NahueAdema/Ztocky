@@ -1,6 +1,8 @@
 "use client";
 
 import { RefObject, useEffect, useRef } from "react";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { moneyFormatter } from "@/lib/format";
@@ -150,7 +152,17 @@ export function ProductGrid({
         {products.length === 0 && !loadingMore ? (
           <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
             <Package className="h-12 w-12 mb-3 opacity-50" />
-            <p className="text-sm">{search ? "Sin resultados" : "No hay productos"}</p>
+            <p className="text-sm font-semibold">{search ? "No encontré ese producto" : "Todavía no cargaste productos"}</p>
+            <p className="mt-1 max-w-xs text-center text-xs">
+              {search ? "Probá con otro nombre o código." : "Cargá el primero para empezar a cobrar."}
+            </p>
+            {!search && (
+              <Link href="/dashboard/products" className="mt-4">
+                <Button className="h-11">
+                  <Package className="h-4 w-4" /> Cargar el primer producto
+                </Button>
+              </Link>
+            )}
           </div>
         ) : (
           <>
