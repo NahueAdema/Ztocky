@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getPrisma } from "@/lib/prisma";
 import { askAI } from "@/lib/ai/groq";
+import { computeAccessState, getOrCreateSubscription } from "@/lib/subscription";
 
 type ProductItem = { quantity: number };
 type CatalogItem = {
@@ -30,6 +31,32 @@ type AlertRow = {
   message: string;
 };
 
+function todayKey() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export async function GET() {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+
+  const subscription = await getOrCreateSubscription(user.workspaceId);
+  const access = computeAccessState({ isSuperAdmin: user.globalRole === "SUPER_ADMIN", subscription });
+  const limit = access.limits.aiMessagesPerDay;
+  const prisma = getPrisma();
+  const day = todayKey();
+  const usage = await prisma.aiUsage.findUnique({
+    where: { workspaceId_date: { workspaceId: user.workspaceId, date: day } },
+    select: { count: true },
+  });
+  const used = usage?.count ?? 0;
+  const remaining = Number.isFinite(limit) ? Math.max(0, (limit as number) - used) : null;
+
+  return NextResponse.json({
+    usage: { used, limit: Number.isFinite(limit) ? limit : null, remaining },
+    enabled: access.limits.aiEnabled && limit !== 0,
+  });
+}
+
 export async function POST(request: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
@@ -38,9 +65,43 @@ export async function POST(request: NextRequest) {
   if (!query?.trim()) {
     return NextResponse.json({ error: "Consulta requerida" }, { status: 400 });
   }
+  if (query.length > 800) {
+    return NextResponse.json({ error: "La consulta es muy larga. Resumila en unas pocas líneas." }, { status: 400 });
+  }
+
+  const subscription = await getOrCreateSubscription(user.workspaceId);
+  const access = computeAccessState({ isSuperAdmin: user.globalRole === "SUPER_ADMIN", subscription });
+  const limit = access.limits.aiMessagesPerDay;
+
+  if (!access.limits.aiEnabled || limit === 0) {
+    return NextResponse.json(
+      { error: "La IA no está disponible en tu plan actual." },
+      { status: 403 },
+    );
+  }
 
   const prisma = getPrisma();
   const where = { workspaceId: user.workspaceId };
+  const day = todayKey();
+
+  if (Number.isFinite(limit)) {
+    const usage = await prisma.aiUsage.findUnique({
+      where: { workspaceId_date: { workspaceId: user.workspaceId, date: day } },
+      select: { count: true },
+    });
+    const used = usage?.count ?? 0;
+    if (used >= limit) {
+      return NextResponse.json(
+        {
+          error: `Llegaste al límite de ${limit} consultas por día de este espacio de trabajo. Esta función es experimental y pronto vamos a traer una IA más potente para facilitarte todavía más la vida.`,
+          limitReached: true,
+          used,
+          limit,
+        },
+        { status: 429 },
+      );
+    }
+  }
 
   const [products, suppliers, alerts, orderCount] = await Promise.all([
     prisma.product.findMany({
@@ -137,7 +198,21 @@ Respondé analizando los datos reales del contexto. Si te preguntan por producto
       { role: "user", content: prompt },
     ]);
 
-    return NextResponse.json({ answer });
+    // Count only successful AI responses
+    await prisma.aiUsage.upsert({
+      where: { workspaceId_date: { workspaceId: user.workspaceId, date: day } },
+      create: { workspaceId: user.workspaceId, date: day, count: 1 },
+      update: { count: { increment: 1 } },
+    });
+
+    const usageRow = await prisma.aiUsage.findUnique({
+      where: { workspaceId_date: { workspaceId: user.workspaceId, date: day } },
+      select: { count: true },
+    });
+    const used = usageRow?.count ?? 1;
+    const remaining = Number.isFinite(limit) ? Math.max(0, (limit as number) - used) : null;
+
+    return NextResponse.json({ answer, usage: { used, limit: Number.isFinite(limit) ? limit : null, remaining } });
   } catch (error) {
     console.error("Error en IA:", error);
     return NextResponse.json({
