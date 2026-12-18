@@ -4,7 +4,7 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypt
 import { getPrisma } from "@/lib/prisma";
 import { ensureWorkspaceTrial } from "@/lib/subscription";
 
-const SESSION_COOKIE = "ztocky_session";
+export const SESSION_COOKIE = "ztocky_session";
 const SESSION_DAYS = 30;
 
 function hashToken(token: string) {
@@ -162,6 +162,7 @@ export async function registerUser(input: {
   email: string;
   cuitCuil?: string;
   password: string;
+  setupToken?: string | null;
 }) {
   const prisma = getPrisma();
   const email = normalizeEmail(input.email);
@@ -172,13 +173,20 @@ export async function registerUser(input: {
     where: { role: "SUPER_ADMIN" },
   });
 
+  const setupSecret = process.env.ADMIN_SETUP_TOKEN?.trim();
+  const canBootstrapSuperAdmin =
+    superAdminCount === 0 &&
+    !!setupSecret &&
+    !!input.setupToken &&
+    input.setupToken === setupSecret;
+
   const user = await prisma.user.create({
     data: {
       name: input.name.trim(),
       email,
       cuitCuil: input.cuitCuil?.trim() || null,
       passwordHash: hashPassword(input.password),
-      role: superAdminCount === 0 ? "SUPER_ADMIN" : "USER",
+      role: canBootstrapSuperAdmin ? "SUPER_ADMIN" : "USER",
       memberships: {
         create: {
           role: "OWNER",

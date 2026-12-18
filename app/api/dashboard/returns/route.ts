@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getPrisma } from "@/lib/prisma";
 import { assertCanWrite, READ_ONLY_ERROR } from "@/lib/subscription";
+import { can, permissionError } from "@/lib/permissions";
 
 export async function GET(request: NextRequest) {
   const user = await getCurrentUser();
@@ -79,6 +80,10 @@ export async function POST(request: NextRequest) {
   if (!(await assertCanWrite(user))) {
     return NextResponse.json({ error: READ_ONLY_ERROR }, { status: 403 });
   }
+  if (!can("sale:void", user.role)) {
+    const denied = permissionError("No tenés permiso para registrar devoluciones.");
+    return NextResponse.json(denied.json, { status: denied.status });
+  }
 
   const body = await request.json();
   const { saleId, items, reason } = body;
@@ -100,48 +105,74 @@ export async function POST(request: NextRequest) {
 
   const saleItemsMap = new Map(sale.items.map((si) => [si.id, si]));
 
-  let totalRefund = 0;
-  const returnItemsData: {
-    saleItemId: string;
-    quantity: number;
-    unitPrice: number;
-    total: number;
-  }[] = [];
-
+  const normalized: { saleItemId: string; quantity: number }[] = [];
   for (const item of items) {
-    const saleItem = saleItemsMap.get(item.saleItemId);
+    const saleItemId = String((item as Record<string, unknown>)?.saleItemId ?? "");
+    const quantity = Number((item as Record<string, unknown>)?.quantity);
+    const saleItem = saleItemsMap.get(saleItemId);
     if (!saleItem) {
-      return NextResponse.json({ error: `Item de venta ${item.saleItemId} no encontrado` }, { status: 404 });
+      return NextResponse.json({ error: `Item de venta ${saleItemId} no encontrado` }, { status: 404 });
     }
-    if (item.quantity <= 0 || item.quantity > saleItem.quantity) {
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      return NextResponse.json({
+        error: `Cantidad inválida para ${saleItem.product.name}. Debe ser un entero mayor a 0.`,
+      }, { status: 400 });
+    }
+    if (quantity > saleItem.quantity) {
       return NextResponse.json({
         error: `Cantidad inválida para ${saleItem.product.name}. Máximo: ${saleItem.quantity}`,
       }, { status: 400 });
     }
-    const unitPrice = Number(saleItem.unitPrice);
-    const total = unitPrice * item.quantity;
-    totalRefund += total;
-    returnItemsData.push({
-      saleItemId: item.saleItemId,
-      quantity: item.quantity,
-      unitPrice,
-      total,
-    });
+    normalized.push({ saleItemId, quantity });
   }
 
   try {
-    const return_ = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
+      const saleItemIds = normalized.map((i) => i.saleItemId);
+      const alreadyReturned = await tx.returnItem.groupBy({
+        by: ["saleItemId"],
+        where: {
+          saleItemId: { in: saleItemIds },
+          return: { saleId, workspaceId: user.workspaceId!, status: { not: "CANCELED" } },
+        },
+        _sum: { quantity: true },
+      });
+      const returnedMap = new Map(alreadyReturned.map((r) => [r.saleItemId, r._sum.quantity ?? 0]));
+
+      let totalRefund = 0;
+      const returnItemsData: {
+        saleItemId: string;
+        quantity: number;
+        unitPrice: number;
+        total: number;
+      }[] = [];
+
+      for (const item of normalized) {
+        const saleItem = saleItemsMap.get(item.saleItemId)!;
+        const prev = returnedMap.get(item.saleItemId) ?? 0;
+        const remaining = saleItem.quantity - prev;
+        if (item.quantity > remaining) {
+          throw new Error(
+            remaining <= 0
+              ? `"${saleItem.product.name}" ya fue devuelto por completo.`
+              : `Solo quedan ${remaining} unidad(es) por devolver de "${saleItem.product.name}".`,
+          );
+        }
+        const unitPrice = Number(saleItem.unitPrice);
+        const total = unitPrice * item.quantity;
+        totalRefund += total;
+        returnItemsData.push({ saleItemId: item.saleItemId, quantity: item.quantity, unitPrice, total });
+      }
+
       const createdReturn = await tx.return.create({
         data: {
           saleId,
-          workspaceId: user.workspaceId,
+          workspaceId: user.workspaceId!,
           userId: user.id,
           reason: reason || null,
           totalRefund,
           status: "COMPLETED",
-          items: {
-            create: returnItemsData,
-          },
+          items: { create: returnItemsData },
         },
       });
 
@@ -153,11 +184,13 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      return createdReturn;
+      return { id: createdReturn.id, totalRefund };
     });
 
-    return NextResponse.json({ success: true, returnId: return_.id, totalRefund }, { status: 201 });
-  } catch {
-    return NextResponse.json({ error: "Error al crear la devolución" }, { status: 500 });
+    return NextResponse.json({ success: true, returnId: result.id, totalRefund: result.totalRefund }, { status: 201 });
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Error al crear la devolución";
+    const status = e instanceof Error && (message.includes("ya fue devuelto") || message.includes("Solo quedan")) ? 400 : 500;
+    return NextResponse.json({ error: message }, { status });
   }
 }

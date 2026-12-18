@@ -4,10 +4,10 @@ import { randomBytes } from "node:crypto";
 import { registerUser } from "@/lib/auth";
 import { getPrisma } from "@/lib/prisma";
 import { sendVerificationEmail } from "@/lib/mail";
-import { rateLimit } from "@/lib/rate-limit";
+import { getClientIp, rateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
-  const ip = request.headers.get("x-forwarded-for") ?? "unknown";
+  const ip = getClientIp(request);
   const rl = rateLimit(`register:${ip}`, 5, 60_000);
   if (!rl.allowed) {
     return NextResponse.json(
@@ -46,7 +46,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const user = await registerUser({ name, email, cuitCuil, password });
+    const setupToken = String(body.setupToken ?? "").trim() || null;
+    const user = await registerUser({ name, email, cuitCuil, password, setupToken });
 
     const prisma = getPrisma();
 
