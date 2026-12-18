@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { authenticateUser, createSession } from "@/lib/auth";
-import { rateLimit } from "@/lib/rate-limit";
+import { getClientIp, rateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
-  const ip = request.headers.get("x-forwarded-for") ?? "unknown";
+  const ip = getClientIp(request);
   const rl = rateLimit(`login:${ip}`, 10, 60_000);
   if (!rl.allowed) {
     return NextResponse.json(

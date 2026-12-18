@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getCurrentUser, hashPassword } from "@/lib/auth";
 import { getPrisma } from "@/lib/prisma";
-import { rateLimit } from "@/lib/rate-limit";
+import { getClientIp, rateLimit } from "@/lib/rate-limit";
 
 export async function PATCH(request: NextRequest) {
   const user = await getCurrentUser();
@@ -10,7 +10,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
 
-  const ip = request.headers.get("x-forwarded-for") ?? "unknown";
+  const ip = getClientIp(request);
   const rl = rateLimit(`changepw:${ip}:${user.id}`, 3, 60_000);
 
   if (!rl.allowed) {
@@ -60,10 +60,27 @@ export async function PATCH(request: NextRequest) {
     );
   }
 
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { passwordHash: hashPassword(newPassword) },
-  });
+    const { createHash } = await import("node:crypto");
+  const { cookies } = await import("next/headers");
+  const { SESSION_COOKIE } = await import("@/lib/auth");
+  const cookieStore = await cookies();
+  const currentToken = cookieStore.get(SESSION_COOKIE)?.value;
+  const currentTokenHash = currentToken
+    ? createHash("sha256").update(currentToken).digest("hex")
+    : null;
 
-  return NextResponse.json({ ok: true, message: "Contraseña actualizada." });
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash: hashPassword(newPassword) },
+    }),
+    prisma.session.deleteMany({
+      where: {
+        userId: user.id,
+        ...(currentTokenHash ? { tokenHash: { not: currentTokenHash } } : {}),
+      },
+    }),
+  ]);
+
+  return NextResponse.json({ ok: true, message: "Contraseña actualizada. Las demás sesiones se cerraron." });
 }

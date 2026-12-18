@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 
 import { hashPassword } from "@/lib/auth";
 import { getPrisma } from "@/lib/prisma";
-import { rateLimit } from "@/lib/rate-limit";
+import { getClientIp, rateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
-  const ip = request.headers.get("x-forwarded-for") ?? "unknown";
+  const ip = getClientIp(request);
   const rl = rateLimit(`reset:${ip}`, 5, 60_000);
 
   if (!rl.allowed) {
@@ -46,14 +46,14 @@ export async function POST(request: Request) {
     );
   }
 
-  await prisma.user.update({
-    where: { id: vt.userId },
-    data: { passwordHash: hashPassword(password) },
-  });
-
-  await prisma.verificationToken.delete({
-    where: { id: vt.id },
-  });
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: vt.userId },
+      data: { passwordHash: hashPassword(password) },
+    }),
+    prisma.session.deleteMany({ where: { userId: vt.userId } }),
+    prisma.verificationToken.deleteMany({ where: { userId: vt.userId } }),
+  ]);
 
   return NextResponse.json({
     ok: true,

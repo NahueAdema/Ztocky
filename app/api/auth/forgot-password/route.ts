@@ -3,10 +3,10 @@ import { randomBytes } from "node:crypto";
 
 import { getPrisma } from "@/lib/prisma";
 import { sendPasswordResetEmail } from "@/lib/mail";
-import { rateLimit } from "@/lib/rate-limit";
+import { getClientIp, rateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
-  const ip = request.headers.get("x-forwarded-for") ?? "unknown";
+  const ip = getClientIp(request);
   const rl = rateLimit(`forgot:${ip}`, 3, 60_000);
 
   if (!rl.allowed) {
