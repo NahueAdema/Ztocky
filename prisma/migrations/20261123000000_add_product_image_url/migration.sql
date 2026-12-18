@@ -1,0 +1,2 @@
+-- ALTER TABLE
+ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "imageUrl" TEXT;
