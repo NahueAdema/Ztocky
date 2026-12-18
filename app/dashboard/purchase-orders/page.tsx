@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Pagination, ITEMS_PER_PAGE } from "@/components/ui/pagination";
 import { useToast } from "@/components/ui/toast";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { Download, Plus, Search, ClipboardList, Trash2, FileText, Package, Calendar, Send, Truck, CheckCircle, XCircle, ArrowRight, Pencil } from "lucide-react";
 import { PurchaseSuggestionsCard } from "@/components/purchase-suggestions/purchase-suggestions-card";
@@ -121,6 +122,7 @@ export default function PurchaseOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
+  const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
   const [selectedSupplier, setSelectedSupplier] = useState("");
   const [orderNotes, setOrderNotes] = useState("");
   const [orderItems, setOrderItems] = useState<OrderItemForm[]>([{ productId: "", quantity: "1", unitPrice: "0" }]);
@@ -273,8 +275,7 @@ export default function PurchaseOrdersPage() {
     } catch { toast("Error de conexión", "error"); } finally { setSaving(false); }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Eliminar esta orden? Esta accion no se puede deshacer.")) return;
+  const deleteOrder = async (id: string) => {
     try {
       const res = await fetch(`/api/dashboard/purchase-orders/${id}`, { method: "DELETE" });
       if (res.ok) {
@@ -284,6 +285,11 @@ export default function PurchaseOrdersPage() {
         toast("No se pudo eliminar la orden", "error");
       }
     } catch { toast("Error de conexión", "error"); }
+  };
+
+  const handleDelete = (id: string) => {
+    const order = orders.find((o) => o.id === id);
+    if (order) setOrderToDelete(order);
   };
 
   const loadCatalog = async (supplierId: string) => {
@@ -825,6 +831,23 @@ ${order.notes ? `<p class="notes"><strong>Notas:</strong> ${order.notes}</p>` : 
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(orderToDelete)}
+        title="¿Borrar esta orden de compra?"
+        description={
+          orderToDelete
+            ? `Se va a borrar la orden de ${orderToDelete.supplierName} por ${new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 }).format(orderToDelete.totalAmount)}. Esta acción no se puede deshacer.`
+            : ""
+        }
+        confirmLabel="Borrar orden"
+        onCancel={() => setOrderToDelete(null)}
+        onConfirm={() => {
+          const id = orderToDelete?.id;
+          setOrderToDelete(null);
+          if (id) deleteOrder(id);
+        }}
+      />
     </div>
   );
 }

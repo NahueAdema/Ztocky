@@ -3,6 +3,7 @@ import { ArrowUpRight, ArrowDownRight, Boxes, ClipboardList, Siren, TrendingUp, 
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { QuickExpenseButton } from "@/components/expenses/quick-expense-button";
 import {
   getPotentialSavings,
   getProductsForDashboard,
@@ -438,6 +439,7 @@ export default async function DashboardPage() {
               </div>
               <span className="text-xs font-medium text-center">Simulador</span>
             </Link>
+            <QuickExpenseButton />
           </div>
         </CardContent>
       </Card>

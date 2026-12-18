@@ -88,7 +88,7 @@
 - [x] **Confirmaciones** en acciones destructivas (eliminar producto, etc.) via `ConfirmDialog`
 - [x] **Undo** en acciones destructivas (toast con "Deshacer" al eliminar productos/proveedores)
 - [x] **Atajos de teclado** para acciones frecuentes
-- [x] **Guía de uso** dentro de la app (`/dashboard/guide`)
+- [x] **Centro de ayuda** único dentro de la app (`/dashboard/help`), con primeros pasos y preguntas frecuentes
 - [x] **Vista "explicación simplificada"** en el simulador y en las alertas (toggle "modo simple" que oculta números complejos y muestra texto/emojis claros)
 
 ---

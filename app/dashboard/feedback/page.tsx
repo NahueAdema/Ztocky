@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
 const FEEDBACK_TYPES = [
-  { value: "BUG", label: "Bug" },
+  { value: "BUG", label: "No funciona" },
   { value: "IMPROVEMENT", label: "Mejora" },
   { value: "SUGGESTION", label: "Sugerencia" },
   { value: "OTHER", label: "Otro" },
@@ -49,9 +49,9 @@ export default function FeedbackPage() {
       if (!res.ok) throw new Error("Error al enviar");
 
       setSent(true);
-      toast("Feedback enviado", "success");
+      toast("Aviso enviado. Gracias.", "success");
     } catch {
-      toast("Error al enviar el feedback. Intentá de nuevo.", "error");
+      toast("No se pudo enviar. Intentá de nuevo.", "error");
     } finally {
       setSending(false);
     }
@@ -63,9 +63,9 @@ export default function FeedbackPage() {
         <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-success/10 mb-5">
           <CheckCircle2 className="h-8 w-8 text-success" />
         </div>
-        <h1 className="text-xl font-semibold mb-2">¡Gracias! Tu feedback fue enviado.</h1>
+        <h1 className="text-xl font-semibold mb-2">¡Gracias! Tu aviso fue enviado.</h1>
         <p className="text-sm text-muted-foreground text-center max-w-md">
-          Valoramos tu tiempo y tu opinión. Nos ayudás a hacer mejor Ztocky para todos.
+          Lo vamos a leer lo antes posible. Nos ayudás a hacer mejor Ztocky para todos.
         </p>
         <Button
           variant="secondary"
@@ -85,9 +85,9 @@ export default function FeedbackPage() {
           <MessageSquare className="h-5 w-5 text-primary" />
         </div>
         <div>
-          <h1 className="text-xl font-semibold">Ayudanos a mejorar</h1>
+          <h1 className="text-xl font-semibold">Reportar un problema</h1>
           <p className="text-sm text-muted-foreground">
-            Tu opinión nos ayuda a hacer mejor Ztocky. Contanos qué funciona, qué no, o qué te gustaría ver.
+            Contanos qué pasó o qué necesitás. Si querés que te respondamos, dejá tu email.
           </p>
         </div>
       </div>
@@ -96,7 +96,7 @@ export default function FeedbackPage() {
         <CardContent className="pt-6">
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="space-y-2">
-              <label className="text-sm font-medium">Tipo de feedback</label>
+              <label className="text-sm font-medium">¿Qué querés reportar?</label>
               <div className="flex flex-wrap gap-2">
                 {FEEDBACK_TYPES.map((ft) => (
                   <button
@@ -131,7 +131,7 @@ export default function FeedbackPage() {
                 required
                 minLength={10}
                 rows={5}
-                placeholder="Describí tu feedback con el mayor detalle posible..."
+                placeholder="Contanos qué pasó. Ej: “No puedo cobrar con tarjeta”."
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 className="w-full rounded-lg border border-border/60 bg-card px-3 py-2.5 text-sm outline-none transition placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/15 resize-none"
@@ -155,7 +155,7 @@ export default function FeedbackPage() {
             </div>
 
             <Button type="submit" variant="primary" disabled={!canSubmit} className="w-full">
-              {sending ? "Enviando..." : "Enviar feedback"}
+              {sending ? "Enviando..." : "Enviar aviso"}
             </Button>
           </form>
         </CardContent>
