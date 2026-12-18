@@ -11,46 +11,52 @@ type User = {
 
 const NAV_LINKS = [
   { href: "#inicio", label: "Inicio" },
+  { href: "#como-funciona", label: "Cómo funciona" },
   { href: "#funcionalidades", label: "Funcionalidades" },
   { href: "#punto-de-venta", label: "Punto de Venta" },
   { href: "#aplicacion", label: "App" },
   { href: "#nosotros", label: "Nosotros" },
-  { href: "#contacto", label: "Contacto" },
 ];
 
 function NavLink({
   href,
   children,
   onClick,
+  variant = "light",
 }: {
   href: string;
   children: React.ReactNode;
   onClick?: () => void;
+  variant?: "light" | "dark";
 }) {
+  const className =
+    variant === "dark"
+      ? "text-sm font-medium text-white/80 transition-colors duration-150 hover:text-white"
+      : "text-sm font-medium text-muted-foreground transition-colors duration-150 hover:text-primary";
+
   if (href.startsWith("#")) {
     return (
-      <a
-        href={href}
-        onClick={onClick}
-        className="text-sm font-medium text-muted-foreground transition-colors duration-150 hover:text-primary"
-      >
+      <a href={href} onClick={onClick} className={className}>
         {children}
       </a>
     );
   }
   return (
-    <Link
-      href={href}
-      onClick={onClick}
-      className="text-sm font-medium text-muted-foreground transition-colors duration-150 hover:text-primary"
-    >
+    <Link href={href} onClick={onClick} className={className}>
       {children}
     </Link>
   );
 }
 
-export function LandingHeader({ user }: { user: User | null }) {
+export function LandingHeader({
+  user,
+  variant = "light",
+}: {
+  user: User | null;
+  variant?: "light" | "dark";
+}) {
   const [open, setOpen] = useState(false);
+  const isDark = variant === "dark";
 
   const mainHref = user
     ? user.globalRole === "SUPER_ADMIN"
@@ -73,7 +79,7 @@ export function LandingHeader({ user }: { user: User | null }) {
           width={260}
           height={95}
           priority
-          className="h-[95px] w-auto rounded object-contain"
+          className={isDark ? "h-[72px] w-auto object-contain drop-shadow-[0_2px_10px_rgba(0,0,0,0.55)] sm:h-[84px]" : "h-[95px] w-auto rounded object-contain"}
         />
       </Link>
 
@@ -83,7 +89,7 @@ export function LandingHeader({ user }: { user: User | null }) {
         className="hidden items-center gap-8 md:flex"
       >
         {NAV_LINKS.map((link) => (
-          <NavLink key={link.href} href={link.href}>
+          <NavLink key={link.href} href={link.href} variant={variant}>
             {link.label}
           </NavLink>
         ))}
@@ -103,7 +109,11 @@ export function LandingHeader({ user }: { user: User | null }) {
           <>
             <Link
               href="/login"
-              className="inline-flex h-10 items-center rounded-full border border-border px-5 text-sm font-bold text-foreground transition-all duration-200 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              className={
+                isDark
+                  ? "inline-flex h-10 items-center rounded-full border border-white/30 bg-white/5 px-5 text-sm font-bold text-white backdrop-blur-sm transition-all duration-200 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+                  : "inline-flex h-10 items-center rounded-full border border-border px-5 text-sm font-bold text-foreground transition-all duration-200 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              }
             >
               Ingresar
             </Link>
@@ -130,7 +140,11 @@ export function LandingHeader({ user }: { user: User | null }) {
         )}
         <button
           onClick={() => setOpen(!open)}
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-border/60 bg-card/50 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+          className={
+            isDark
+              ? "flex h-10 w-10 items-center justify-center rounded-xl border border-white/25 bg-white/10 text-white backdrop-blur-sm transition-colors hover:bg-white/20"
+              : "flex h-10 w-10 items-center justify-center rounded-xl border border-border/60 bg-card/50 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+          }
           aria-label={open ? "Cerrar menú" : "Abrir menú"}
         >
           {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -147,9 +161,7 @@ export function LandingHeader({ user }: { user: User | null }) {
 
       {/* Mobile: drawer */}
       <div
-        className={`fixed top-0 right-0 z-40 h-full w-[280px] border-l border-border bg-background shadow-2xl transition-transform duration-300 ease-in-out md:hidden ${
-          open ? "translate-x-0" : "translate-x-full"
-        }`}
+        className={`fixed top-0 right-0 z-40 h-full w-[280px] border-l border-border bg-background shadow-2xl transition-transform duration-300 ease-in-out md:hidden ${open ? "translate-x-0" : "translate-x-full"}`}
       >
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
           <p className="text-sm font-bold text-foreground">Menú</p>

@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -14,6 +15,9 @@ import {
   Camera,
   CreditCard,
   Receipt,
+  Sparkles,
+  ClipboardList,
+  LineChart,
   type LucideIcon,
 } from "lucide-react";
 
@@ -31,27 +35,45 @@ interface Feature {
 const FEATURES: Feature[] = [
   {
     icon: Store,
-    title: "Recibí alertas antes de quedarte sin stock",
-    text: "Conocé qué productos necesitan reposición antes de que afecten tus ventas.",
+    title: "Stock bajo control",
+    text: "Recibí alertas antes de quedarte sin mercadería y sabé qué reponer en el momento justo.",
     accent: "bg-success-light text-success",
   },
   {
     icon: TrendingDown,
-    title: "Compará tus proveedores",
-    text: "Visualizá precios, tiempos de entrega y desempeño para elegir con más información.",
+    title: "Compras más inteligentes",
+    text: "Compará proveedores, precios y tiempos de entrega para comprar mejor y cuidar tu margen.",
     accent: "bg-sky-light text-sky",
   },
   {
     icon: ShoppingCart,
-    title: "Generá órdenes de compra fácilmente",
-    text: "Creá, revisá y enviá órdenes de compra desde un único lugar.",
+    title: "Órdenes en minutos",
+    text: "Creá y enviá órdenes de compra desde un solo lugar, sin planillas ni mensajes perdidos.",
     accent: "bg-indigo-light text-indigo",
   },
   {
     icon: BarChart3,
-    title: "Consultá sobre tu negocio",
-    text: "Hacé preguntas como: ¿Qué debería comprar esta semana? ¿Qué productos necesitan reposición? Recibí respuestas basadas en la información de tu negocio.",
+    title: "Respuestas para tu día a día",
+    text: "Consultá qué conviene comprar o qué productos se mueven más y obtené respuestas claras basadas en tu negocio.",
     accent: "bg-warning-light text-warning",
+  },
+];
+
+const STEPS = [
+  {
+    icon: ClipboardList,
+    title: "Cargá tu negocio",
+    text: "Importá tus productos y proveedores en minutos. Podés empezar con un CSV o cargarlo a mano.",
+  },
+  {
+    icon: Sparkles,
+    title: "Ztocky organiza todo",
+    text: "El sistema detecta stock bajo, movimientos y oportunidades para que no tengas que revisar todo vos.",
+  },
+  {
+    icon: LineChart,
+    title: "Tomá mejores decisiones",
+    text: "Sabé qué comprar, cuándo y a quién, con información clara para vender más y perder menos.",
   },
 ];
 
@@ -64,8 +86,8 @@ const BENEFITS = [
 
 function FeatureCard({ icon: Icon, title, text, accent }: Feature) {
   return (
-    <article className="group relative flex flex-col gap-4 rounded-2xl border border-border bg-card-white p-6 shadow-sm transition-shadow duration-300 hover:shadow-md">
-      <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${accent}`}>
+    <article className="group relative flex flex-col gap-4 rounded-2xl border border-border bg-card-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md">
+      <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${accent}`}>
         <Icon className="h-5 w-5" aria-hidden />
       </div>
       <div>
@@ -74,57 +96,6 @@ function FeatureCard({ icon: Icon, title, text, accent }: Feature) {
       </div>
       <span className="absolute inset-x-6 bottom-0 h-[2px] scale-x-0 rounded-full bg-primary transition-transform duration-300 group-hover:scale-x-100" />
     </article>
-  );
-}
-
-function DashboardPreview() {
-  return (
-    <div className="w-full overflow-hidden rounded-2xl border border-white/80 bg-card-white/70 shadow-2xl shadow-primary/10 backdrop-blur-sm">
-      <div className="flex items-center gap-1.5 border-b border-border/40 bg-card-white/60 px-4 py-3">
-        <span className="h-2.5 w-2.5 rounded-full bg-[#fe5f57]" />
-        <span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]" />
-        <span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />
-        <span className="ml-3 text-xs font-medium text-muted-foreground">Ztocky — Panel de compras</span>
-      </div>
-      <div className="p-4">
-        <div className="mb-4 grid grid-cols-3 gap-2">
-          {[
-            { label: "Stock crítico", value: "12" },
-            { label: "Entrega estimada", value: "3 días" },
-            { label: "Compra sugerida", value: "180 u" },
-          ].map(({ label, value }) => (
-            <div key={label} className="rounded-xl bg-muted p-3 text-center">
-              <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground/50">{label}</p>
-              <p className="mt-1 text-xl font-bold text-card-foreground">{value}</p>
-            </div>
-          ))}
-        </div>
-        <div className="rounded-xl border border-border bg-card-white p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <div>
-              <p className="text-sm font-semibold text-card-foreground">Café Brasil 1 kg</p>
-              <p className="text-xs text-muted-foreground">SKU #CB1000 · Proveedor: Norte Distribuciones</p>
-            </div>
-            <span className="rounded-full bg-primary-light px-2.5 py-1 text-[11px] font-semibold text-primary">
-              Comprar hoy
-            </span>
-          </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-primary-light">
-            <div className="h-full rounded-full bg-primary" style={{ width: "28%" }} />
-          </div>
-          <div className="mt-1.5 flex justify-between text-[10px] text-muted-foreground">
-            <span>28 unidades</span>
-            <span>Mínimo recomendado: 40</span>
-          </div>
-        </div>
-        <div className="mt-3 flex items-start gap-2.5 rounded-xl bg-soft-teal/50 px-3.5 py-3">
-          <BrainCircuit className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-          <p className="text-[11px] leading-5 text-muted-foreground">
-            <strong className="font-semibold">Recomendación:</strong> Según el historial de ventas de tu negocio, recomendamos comprar aproximadamente 200 unidades para cubrir la demanda estimada de los próximos 18 días.
-          </p>
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -138,66 +109,141 @@ export default async function Home() {
   return (
     <main className="min-h-screen bg-background text-foreground antialiased">
       {/* ── HERO ───────────────────────────────────────────────────────────── */}
-      <section id="inicio" className="relative overflow-hidden bg-soft-teal text-muted-foreground">
-        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_50%_at_10%_60%,rgba(3,135,134,0.18),transparent)] [mask-image:linear-gradient(to_bottom,black_70%,transparent)]" />
-        <div aria-hidden className="pointer-events-none absolute inset-0 opacity-20"
-          style={{ backgroundImage: "linear-gradient(rgba(75,75,76,0.12) 1px,transparent 1px),linear-gradient(90deg,rgba(75,75,76,0.12) 1px,transparent 1px)", backgroundSize: "64px 64px" }}
+      <section id="inicio" className="relative min-h-[100svh] overflow-hidden bg-[#0b1a19] text-white">
+        {/* Mobile background (no photo) */}
+        <div aria-hidden className="absolute inset-0 bg-gradient-to-br from-[#081515] via-[#103a38] to-[#0b1a19] md:hidden" />
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_55%_at_20%_20%,rgba(3,135,134,0.38),transparent)] md:hidden" />
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_45%_45%_at_80%_70%,rgba(94,234,212,0.14),transparent)] md:hidden" />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 opacity-[0.12] md:hidden"
+          style={{ backgroundImage: "linear-gradient(rgba(255,255,255,0.10) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.10) 1px,transparent 1px)", backgroundSize: "44px 44px" }}
         />
 
-        <LandingHeader user={user} />
+        {/* Desktop full-bleed background image */}
+        <div className="absolute inset-0 hidden md:block">
+          <Image
+            src="/banner-hero-v2.png"
+            alt="Persona usando Ztocky para gestionar su negocio desde una tablet"
+            fill
+            priority
+            className="object-cover object-[center_35%]"
+            sizes="100vw"
+          />
+        </div>
 
-        <div className="relative z-10 mx-auto grid max-w-7xl grid-cols-1 gap-16 px-5 py-16 sm:px-8 sm:py-24 lg:grid-cols-2 lg:items-center lg:py-32">
-          <div className="flex flex-col items-start">
-            <span className="mb-6 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-white/60 px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-primary backdrop-blur-sm">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
-              Diseñado para ayudarte a gestionar mejor tu negocio.
+        {/* Translucent overlays for desktop photo readability */}
+        <div aria-hidden className="absolute inset-0 hidden bg-gradient-to-r from-[#0b1a19]/90 via-[#0b1a19]/60 to-[#0b1a19]/15 md:block" />
+        <div aria-hidden className="absolute inset-0 hidden bg-gradient-to-t from-[#0b1a19]/75 via-transparent to-[#0b1a19]/35 md:block" />
+        <div aria-hidden className="absolute inset-0 hidden bg-primary/10 mix-blend-soft-light md:block" />
+
+        <div className="relative z-20">
+          <LandingHeader user={user} variant="dark" />
+        </div>
+
+        <div className="relative z-10 mx-auto flex min-h-[calc(100svh-120px)] max-w-7xl items-center px-5 pb-16 pt-6 sm:px-8 sm:pb-20 lg:pb-24">
+          <div className="max-w-2xl">
+            <span className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-white/90 backdrop-blur-md">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#5eead4]" />
+              Pensado para quienes hacen crecer su negocio
             </span>
 
-            <h1 className="text-4xl font-extrabold uppercase leading-[1.08] tracking-tight text-foreground sm:text-5xl xl:text-6xl">
-              Administrar tu negocio
-              <br />
-              <span className="text-primary">no debería ser complicado.</span>
+            <h1 className="text-4xl font-extrabold leading-[1.08] tracking-tight text-white sm:text-5xl xl:text-[3.6rem]">
+              Tu negocio, claro y bajo control.
+              <span className="mt-2 block text-[#7de7e5]">Sin complicaciones.</span>
             </h1>
 
-            <p className="mt-6 max-w-lg text-base leading-7 text-muted-foreground/80 sm:text-lg">
-              Centralizá tu stock, tus compras y tus proveedores en un solo lugar para tomar decisiones con más tranquilidad. Ztocky organiza la información de tu negocio para que puedas dedicar menos tiempo a administrar y más tiempo a hacerlo crecer.
+            <p className="mt-6 max-w-xl text-base leading-7 text-white/80 sm:text-lg">
+              Ztocky reúne tu stock, tus ventas y tus proveedores en un solo lugar.
+              Así sabés qué tenés, qué falta y qué conviene hacer, con la tranquilidad de tomar decisiones con información real.
             </p>
 
-            <p className="mt-4 text-sm font-semibold text-primary/80">
-              Con Ztocky, el stock se administra solo.
-            </p>
+            <ul className="mt-7 space-y-3">
+              {[
+                "Sabé qué productos reponer antes de perder una venta.",
+                "Entendé cómo va tu negocio con números claros.",
+                "Ahorrá tiempo en tareas de todos los días.",
+              ].map((item) => (
+                <li key={item} className="flex items-start gap-2.5 text-sm text-white/90 sm:text-base">
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#5eead4]" aria-hidden />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
 
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link href={mainHref} className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-7 text-sm font-bold !text-white shadow-lg shadow-primary/40 transition-colors duration-150 hover:bg-primary-dark hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
-                {user ? "Ir al dashboard" : "Comenzar gratis"}<ArrowRight className="h-4 w-4" aria-hidden />
+            <div className="mt-9 flex flex-wrap items-center gap-3">
+              <Link
+                href={mainHref}
+                className="inline-flex h-12 items-center gap-2 rounded-full bg-primary px-8 text-sm font-bold !text-white shadow-lg shadow-primary/40 transition-all duration-200 hover:bg-primary-dark hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b1a19]"
+              >
+                {user ? "Ir al dashboard" : "Probar gratis"}
+                <ArrowRight className="h-4 w-4" aria-hidden />
               </Link>
               {!user && (
-                <Link href="/login?mode=register" className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-card-white/50 px-7 text-sm font-bold text-foreground backdrop-blur-sm transition-colors duration-150 hover:bg-card-white/80">
+                <Link
+                  href="/login?mode=register"
+                  className="inline-flex h-12 items-center gap-2 rounded-full border border-white/30 bg-white/10 px-8 text-sm font-bold text-white backdrop-blur-md transition-colors duration-150 hover:bg-white/20"
+                >
                   Crear cuenta
                 </Link>
               )}
             </div>
 
-            <a href="#funcionalidades" aria-label="Ver funcionalidades" className="mt-12 hidden animate-bounce text-primary/50 transition hover:text-primary lg:block">
-              <ChevronDown className="h-5 w-5" />
-            </a>
+            <p className="mt-4 text-xs font-medium text-white/60">
+              Gratis para empezar · Sin tarjeta · Configuración en minutos
+            </p>
           </div>
+        </div>
 
-          <div className="hidden lg:flex lg:justify-end">
-            <div className="w-full max-w-md"><DashboardPreview /></div>
+        <a
+          href="#como-funciona"
+          aria-label="Ver cómo funciona"
+          className="absolute bottom-6 left-1/2 z-10 hidden -translate-x-1/2 animate-bounce text-white/60 transition hover:text-white lg:block"
+        >
+          <ChevronDown className="h-6 w-6" />
+        </a>
+      </section>
+
+      {/* ── CÓMO FUNCIONA ─────────────────────────────────────────────────── */}
+      <section id="como-funciona" className="border-b border-border bg-card-white">
+        <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-24">
+          <div className="mx-auto mb-12 max-w-2xl text-center">
+            <p className="text-sm font-semibold uppercase tracking-widest text-primary">Así de simple</p>
+            <h2 className="mt-3 text-3xl font-bold text-foreground sm:text-4xl">
+              Empezar es más fácil de lo que pensás.
+            </h2>
+            <p className="mt-4 text-base leading-7 text-muted-foreground">
+              Ztocky está hecho para que te sientas cómodo desde el primer día, incluso si no te llevás bien con la tecnología.
+            </p>
+          </div>
+          <div className="grid gap-6 md:grid-cols-3">
+            {STEPS.map((step, index) => (
+              <div key={step.title} className="relative rounded-2xl border border-border bg-background p-6">
+                <div className="mb-4 flex items-center gap-3">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <step.icon className="h-5 w-5" aria-hidden />
+                  </div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-primary/70">Paso {index + 1}</span>
+                </div>
+                <h3 className="text-lg font-semibold text-foreground">{step.title}</h3>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">{step.text}</p>
+              </div>
+            ))}
           </div>
         </div>
       </section>
 
       {/* ── FEATURES ──────────────────────────────────────────────────────── */}
       <section id="funcionalidades" className="mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-28">
-        <div className="mb-12 max-w-2xl">
-          <p className="text-sm font-semibold uppercase tracking-widest text-primary">Cómo puede ayudarte Ztocky</p>
-          <h2 className="mt-3 text-3xl font-bold text-foreground sm:text-4xl">
-            Todo lo que necesitás para gestionar mejor tu negocio.
-          </h2>
-          <p className="mt-4 text-base leading-7 text-muted-foreground">
-            Reunimos la información de tus compras, ventas y proveedores para ayudarte a tomar decisiones con mayor tranquilidad y mantener todo organizado desde un único lugar.
+        <div className="mb-12 grid gap-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-end">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-widest text-primary">Todo lo que necesitás</p>
+            <h2 className="mt-3 text-3xl font-bold text-foreground sm:text-4xl">
+              Una herramienta que te acompaña en el día a día de tu negocio.
+            </h2>
+          </div>
+          <p className="max-w-xl text-base leading-7 text-muted-foreground lg:justify-self-end">
+            Stock, compras, ventas y caja conectados entre sí. Menos trabajo manual, más claridad para decidir y más tiempo para tus clientes.
           </p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -225,7 +271,7 @@ export default async function Home() {
                   { icon: Wallet, text: "Control de caja con apertura, cierre y diferencia de efectivo" },
                 ].map((item) => (
                   <li key={item.text} className="flex items-start gap-3">
-                    <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10">
                       <item.icon className="h-3.5 w-3.5 text-primary" />
                     </div>
                     <span className="text-sm text-muted-foreground">{item.text}</span>
@@ -237,7 +283,7 @@ export default async function Home() {
                   href="/login?mode=register"
                   className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/20 transition-all duration-200 hover:bg-primary/90 active:scale-[0.97]"
                 >
-                  Probá la caja gratis
+                  Probar la caja gratis
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               </div>
@@ -323,20 +369,20 @@ export default async function Home() {
             <div className="max-w-lg">
               <p className="text-sm font-semibold uppercase tracking-widest text-primary">Empezá cuando quieras</p>
               <h2 className="mt-2 text-2xl font-bold text-foreground sm:text-3xl">
-                Empezá a gestionar tu negocio con más tranquilidad.
+                Dale a tu negocio la claridad que necesita.
               </h2>
               <p className="mt-3 text-sm leading-6 text-muted-foreground/80">
-                Creá tu cuenta y comenzá a organizar tus compras, proveedores y stock desde un único lugar. Sin procesos complicados, con una experiencia pensada para acompañarte desde el primer día.
+                Creá tu cuenta y empezá a organizar tus compras, ventas y stock desde un único lugar. Simple, cercano y pensado para acompañarte desde el primer día.
               </p>
             </div>
             <div className="flex shrink-0 flex-col gap-3 sm:flex-row">
               <Link href={mainHref} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-7 text-sm font-bold !text-white shadow-lg shadow-primary/40 transition-colors hover:bg-primary-dark hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
                 <MailCheck className="h-4 w-4" aria-hidden />
-                {user ? "Abrir dashboard" : "Ingresar a Ztocky"}
+                {user ? "Abrir dashboard" : "Crear mi cuenta gratis"}
               </Link>
               {!user && (
-                <Link href="/login?mode=register" className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-primary/25 bg-card-white/60 px-7 text-sm font-bold text-foreground backdrop-blur-sm transition-colors hover:bg-card-white/90">
-                  Crear cuenta gratis
+                <Link href="/login" className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-primary/25 bg-card-white/60 px-7 text-sm font-bold text-foreground backdrop-blur-sm transition-colors hover:bg-card-white/90">
+                  Ya tengo cuenta
                 </Link>
               )}
             </div>
@@ -353,6 +399,7 @@ export default async function Home() {
           </div>
           <nav aria-label="Pie de página" className="flex items-center gap-6 text-xs">
             <a href="#inicio" className="transition-colors hover:text-primary">Inicio</a>
+            <a href="#como-funciona" className="transition-colors hover:text-primary">Cómo funciona</a>
             <a href="#funcionalidades" className="transition-colors hover:text-primary">Funcionalidades</a>
             <a href="#punto-de-venta" className="transition-colors hover:text-primary">Punto de Venta</a>
             <a href="#aplicacion" className="transition-colors hover:text-primary">App</a>
